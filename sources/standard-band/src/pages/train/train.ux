@@ -1,0 +1,1308 @@
+<template>
+  <div class="page" style="width: 100%; height: {{pageH}}px; background-color: {{bgPage}};">
+    <div class="wrap {{animCls}}" if="{{ready}}" style="background-color: {{bgPage}};">
+
+      <!-- ===== 手环 10/11（212×520 → 336×824 设计坐标）纵向车票版式 =====
+           与手表档共用同一份 train_info 数据，只换结构：
+           车次行 / 状态胶囊+日期 / 竖向站点轨道（发→到）/ 检票口·座位两行。
+           所有高度由 JS 按设计坐标算好内联（Vela 对 auto 高度解析不稳），
+           卡高随站名 1~2 行分 3 档（611/665/719），卡底是对应的 9-patch 烘焙图。 -->
+      <div class="bwrap" if="{{isBand}}" style="height: {{pageH}}px;">
+        <!-- 1.8.46：整屏背景图垫底（不走 position:relative 父级，靠 DOM 顺序先画） -->
+        <image class="bbgfull" src="{{bgFull}}" style="height: {{pageH}}px;"></image>
+        <div class="btop" style="height: {{bTopH}}px;">
+          <text class="bclk" style="color: {{cMain}};">{{clock}}</text>
+        </div>
+
+        <div class="bcard" if="{{bCard}}" style="height: {{bCardH}}px;">
+          <div class="bpad">
+            <div class="bsp0" style="height: {{bSp0H}}px;"></div>
+            <div class="bhd">
+              <image class="blogo" src="/common/train_v1/logo_12306.png"></image>
+              <text class="bno" style="color: {{cMain}};">{{aNo}}</text>
+            </div>
+            <div class="bstat">
+              <div class="bpill" style="background-color: {{cStatBg}};">
+                <text class="bpill-t" style="font-size: {{bStatFs}}px;">{{aStatus}}</text>
+              </div>
+              <text class="bdate" style="color: {{cSub}};">{{aDate}}</text>
+            </div>
+            <div class="btrack" style="height: {{bTrackH}}px;">
+              <div class="bleft">
+                <div class="bsp1"></div>
+                <div class="bdot" style="background-color: {{cDotFrom}};"></div>
+                <div class="bline" style="height: {{bRailH}}px; background-color: {{cSep}};"></div>
+                <div class="bdot" style="background-color: {{cDotTo}};"></div>
+              </div>
+              <div class="bmain">
+                <div class="bst" style="height: {{bBlkA}}px;">
+                  <div class="bcold">
+                    <text class="btm" style="color: {{cMain}};">{{aDep}}</text>
+                    <text class="bname" style="height: {{bNameH1}}px; color: {{cMain}};">{{aFrom}}</text>
+                  </div>
+                  <div class="blab" style="padding-top: {{bLabTop}}px;">
+                    <text class="blab-t" style="color: {{cSub}};">出发</text>
+                  </div>
+                </div>
+                <div class="bmid" style="height: {{bMidH}}px;">
+                  <image class="btrain" src="/common/train_band/train_side_band.png"></image>
+                </div>
+                <div class="bst" style="height: {{bBlkB}}px;">
+                  <div class="bcold">
+                    <text class="btm" style="color: {{cMain}};">{{aArr}}</text>
+                    <text class="bname" style="height: {{bNameH2}}px; color: {{cMain}};">{{aTo}}</text>
+                  </div>
+                  <div class="blab" style="padding-top: {{bLabTop}}px;">
+                    <text class="blab-t" style="color: {{cSub}};">到达</text>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="bsep" style="background-color: {{cSep}};"></div>
+            <div class="brow" style="margin-top: 20px;">
+              <text class="bk" style="color: {{cSub}};">检票口</text>
+              <text class="bv" show="{{gateHas}}" style="font-size: {{bGateFs}}px; color: {{cValue}};">{{aGate}}</text>
+              <text class="bv" show="{{!gateHas}}" style="font-size: {{bGateFs}}px; color: {{cSub}};">--</text>
+            </div>
+            <div class="brow">
+              <text class="bk" style="color: {{cSub}};">座位</text>
+              <text class="bv" style="font-size: {{bSeatFs}}px; color: {{cMain}};">{{aSeat}}</text>
+            </div>
+            <div class="bsp9" style="height: {{bSp9H}}px;"></div>
+          </div>
+        </div>
+
+        <div class="bempty" if="{{bEmpty}}">
+          <image class="bempty-img" src="/common/train_band/train_side_band.png"></image>
+          <text class="be1" style="color: {{cMain}};">暂无高铁行程</text>
+          <text class="be2" style="color: {{cSub}};">等待手机同步智能助理行程</text>
+        </div>
+
+        <text class="bfoot" if="{{bCard}}" style="color: {{cFaint}};">由铁路12306提供服务</text>
+      </div>
+
+      <!-- 主卡：1.8.26 内缩 14 设计(=18 物理整数) 留边且亚像素安全；顶边留距不贴屏；
+           上下内容边距均 20；渐变底 train_v5 -->
+      <div class="card" if="{{wCard}}">
+        <image class="card-bg" src="{{bgMain}}"></image>
+        <div class="pad">
+          <div class="hd">
+            <image class="logo" src="/common/train_v1/logo_12306.png"></image>
+            <text class="trainno" style="color: {{cMain}};">{{aNo}}</text>
+            <div class="sep" style="background-color: {{cSep}};"></div>
+            <!-- 1.8.42：删除右上时间胶囊，状态独占剩余宽度；字号按文案长度自适应 -->
+            <text class="status" style="color: {{cStatus}};font-size: {{aStatusFs}}px;">{{aStatus}}</text>
+          </div>
+          <div class="stations">
+            <div class="st">
+              <text class="name" style="color: {{cMain}};">{{aFrom}}</text>
+              <text class="tm" style="color: {{cSub}};">{{aDep}}</text>
+            </div>
+            <div class="mid">
+              <image class="train" src="/common/train_v1/train_side.png"></image>
+              <text class="date" style="color: {{cSub}};">{{aDate}}</text>
+            </div>
+            <div class="st right">
+              <text class="name" style="color: {{cMain}};">{{aTo}}</text>
+              <text class="tm" style="color: {{cSub}};">{{aArr}}</text>
+            </div>
+          </div>
+          <!-- 1.8.23：Vela 真机把 border-top 画成四边框 → 改独立 2px 分隔 div；
+               seat 的 margin-left:auto 真机无效 → 行内 space-between 两组 -->
+          <div class="hsep" style="background-color: {{cSep}};"></div>
+          <div class="info">
+            <div class="gate-grp">
+              <text class="gate-label" style="color: {{cSub}};">检票口</text>
+              <text class="gate" show="{{gateHas}}" style="color: {{cValue}};font-size: {{aGateFs}}px;">{{aGate}}</text>
+              <text class="gate-empty" show="{{!gateHas}}" style="color: {{cSub}};">--</text>
+            </div>
+            <text class="seat" style="color: {{cMain}};font-size: {{aSeatFs}}px;">{{aSeat}}</text>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下一趟卡：list 第二条行程；无第二条时整卡不画；1.8.24 上移露出底部圆角 -->
+      <div class="next" if="{{wNext}}">
+        <image class="next-bg" src="{{bgNext}}"></image>
+        <div class="npad">
+          <text class="nt" style="color: {{cMain}};">下一趟待出发行程</text>
+          <div class="hsep2" style="background-color: {{cSub}};"></div>
+          <div class="row">
+            <image class="nicon" src="/common/train_v1/train_next.png"></image>
+            <div class="col">
+              <text class="l1" style="color: {{cSub}};">{{nLine1}}</text>
+              <text class="l2" style="color: {{cMain}};">{{nLine2}}</text>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1.8.24：服务声明移出卡片，置页面最底（margin-top:auto 沉底） -->
+      <text class="pfoot" if="{{wFoot}}" style="color: {{cFaint}};">由铁路12306提供服务</text>
+
+      <div class="empty" if="{{wEmpty}}">
+        <text class="e1" style="color: {{cMain}};">暂无高铁行程</text>
+        <text class="e2" style="color: {{cSub}};">等待手机同步智能助理行程</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  .page {
+    width: 100%;
+    flex-direction: column;
+    padding: 0;
+  }
+  .wrap {
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+  }
+  .card {
+    margin-top: 18.6667px;
+    margin-left: 14px;
+    margin-right: 14px;
+    width: 308px;
+    height: 230.2222px;
+    border-radius: 28px;
+    position: relative;
+  }
+  .card-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 308px;
+    height: 230.2222px;
+    object-fit: fill;
+  }
+  .pad {
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    padding: 20px 14px 20px;
+  }
+  .hd {
+    flex-direction: row;
+    align-items: center;
+    margin-right: -10px;
+  }
+  .logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    object-fit: fill;
+  }
+  .trainno {
+    font-size: 24px;
+    font-weight: bold;
+    margin-left: 8px;
+    letter-spacing: 0.5px;
+  }
+  .sep {
+    width: 2px;
+    height: 20px;
+    border-radius: 1px;
+    margin-left: 9px;
+    margin-right: 9px;
+  }
+  .status {
+    font-size: 23px;
+    font-weight: bold;
+    margin-right: 6px;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .stations {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+  .st {
+    flex: 1;
+    flex-direction: column;
+  }
+  .st .name {
+    font-size: 27px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .st .tm {
+    font-size: 24px;
+    margin-top: 3px;
+    letter-spacing: 0.5px;
+  }
+  .right {
+    align-items: flex-end;
+  }
+  .mid {
+    width: 104px;
+    flex-direction: column;
+    align-items: center;
+  }
+  .train {
+    width: 104px;
+    height: 40px;
+    object-fit: contain;
+    position: relative;
+    left: 5px;
+  }
+  .date {
+    font-size: 16px;
+    margin-top: 2px;
+  }
+  .hsep {
+    height: 2px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .hsep2 {
+    height: 2px;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .info {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 9px;
+  }
+  .gate-grp {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+  }
+  .gate-label {
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .gate {
+    font-size: 25px;
+    font-weight: bold;
+    margin-left: 9px;
+    lines: 1;
+    text-overflow: ellipsis;
+    max-width: 158px;
+  }
+  /* 1.8.26 官方空检票口样式：灰色小双横，与标签同色同级 */
+  .gate-empty {
+    font-size: 20px;
+    font-weight: bold;
+    margin-left: 9px;
+    letter-spacing: 2px;
+  }
+  .seat {
+    font-size: 25px;
+    font-weight: bold;
+    margin-left: 12px;
+    lines: 1;
+    flex-shrink: 0;
+  }
+  .pfoot {
+    margin-top: 5px;
+    text-align: center;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+    padding-bottom: 10px;
+  }
+  /* 1.8.26：内缩 14 设计整数物理边界；高 112(=144 物理整数) */
+  .next {
+    margin-top: 7px;
+    margin-left: 14px;
+    margin-right: 14px;
+    width: 308px;
+    height: 112px;
+    border-radius: 23px;
+    position: relative;
+  }
+  .next-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 308px;
+    height: 112px;
+    object-fit: fill;
+  }
+  .npad {
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    padding: 11px 16px;
+  }
+  .nt {
+    font-size: 17px;
+    font-weight: bold;
+  }
+  .row {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    padding-top: 8px;
+  }
+  .nicon {
+    width: 34px;
+    height: 40px;
+    object-fit: contain;
+    margin-right: 12px;
+  }
+  .col {
+    flex-direction: column;
+  }
+  .l1 {
+    font-size: 15px;
+    font-weight: normal;
+  }
+  .l2 {
+    font-size: 20px;
+    font-weight: bold;
+    margin-top: 3px;
+    letter-spacing: 0.5px;
+  }
+  .empty {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .e1 {
+    font-size: 24px;
+    font-weight: bold;
+  }
+  .e2 {
+    font-size: 18px;
+    margin-top: 8px;
+  }
+  /* ============ 手环 10/11：纵向车票版式（336×824 设计坐标） ============
+     ux CSS 不支持复合/后代选择器，全部独立类；高度一律由 JS 算好内联绑定。
+     几何来源：已获认可的 _cache/preview_train_band.py（设计坐标 1:1 对齐）：
+       卡 14 内缩、宽 308、圆角 30；卡内左右内距 20 → 文案左沿 58（让开竖轨）；
+       竖轨线 x=34..36（2px），两端圆点 r=10（左探出 9px 与预览稿一致）。 */
+  /* 1.8.44：手环档并被手表隐藏块挤压的元凶——Vela 的 show=false 仍占布局位，
+     手表主卡/下一趟/页脚/空态四块会把 bwrap 的 flex:1 分走大半空间并裁掉卡内容。
+     改为全部用 if 真删节点 + 这里写死 824 高（不再依赖 flex:1 分配）。 */
+  .bwrap {
+    width: 336px;
+    flex-direction: column;
+    position: relative;
+  }
+  .btop {
+    height: 84px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .bclk {
+    width: 336px;
+    text-align: center;
+    font-size: 44px;
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+  /* 1.8.46：取消方形卡底——卡片退化为纯内容容器（满宽、无圆角、无底色），
+     背景改为整屏铺满的 bg_full_{light|dark}.png */
+  .bcard {
+    width: 336px;
+  }
+  .bbgfull {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 336px;
+    object-fit: fill;
+  }
+  .bpad {
+    width: 100%;
+    flex-direction: column;
+    padding-left: 26px;
+    padding-right: 26px;
+  }
+  .bsp0 {
+    height: 24px;
+    width: 100%;
+  }
+  .bhd {
+    height: 48px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .blogo {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    object-fit: fill;
+  }
+  .bno {
+    font-size: 46px;
+    font-weight: bold;
+    margin-left: 12px;
+    letter-spacing: 0.5px;
+  }
+  .bstat {
+    height: 40px;
+    margin-top: 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .bpill {
+    height: 40px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 20px;
+    justify-content: center;
+    align-items: center;
+  }
+  .bpill-t {
+    color: #ffffff;
+    font-weight: bold;
+    lines: 1;
+  }
+  .bdate {
+    font-size: 22px;
+  }
+  .btrack {
+    margin-top: 26px;
+    flex-direction: row;
+  }
+  /* 1.8.45：竖轨列由 24 加宽到 36，圆点/竖线改用正 margin 定位（原 margin-left:-9 在 Vela 上把圆点挤成半截）
+     列内水平：x=17 处放 2px 竖轨（37~39），x=8 处放 20px 圆点（28~48），两者中心同为 38 */
+  .bleft {
+    width: 36px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bsp1 {
+    height: 40px;
+    width: 2px;
+    margin-left: 17px;
+  }
+  .bdot {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    margin-left: 8px;
+  }
+  .bline {
+    width: 2px;
+    margin-left: 17px;
+  }
+  .bmain {
+    flex: 1;
+    flex-direction: column;
+  }
+  .bst {
+    flex-direction: row;
+  }
+  /* 1.8.45：内容总宽 268 = 竖轨列 36 + 站名列 180 + 出发/到达 52（原来 24+204+64=292 超宽 24，
+     整行溢出到卡外，右侧“出发/到达”贴边被切）。文字整体右移 12（44→56），让开竖轨与圆点 */
+  .bcold {
+    width: 196px;
+    flex-direction: column;
+  }
+  .btm {
+    height: 58px;
+    font-size: 44px;
+    font-weight: bold;
+  }
+  .bname {
+    font-size: 44px;
+    font-weight: bold;
+    line-height: 54px;
+    lines: 2;
+  }
+  .blab {
+    width: 52px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .blab-t {
+    font-size: 24px;
+  }
+  /* 列车插图：素材已按透明边界裁切（270×50），150×28 等比、左端贴竖轨、整体略偏下 */
+  .bmid {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: flex-start;
+    padding-top: 36px;
+  }
+  .btrain {
+    width: 150px;
+    height: 28px;
+    margin-left: -10px;
+    object-fit: fill;
+  }
+  .bsep {
+    height: 1px;
+    width: 100%;
+    margin-top: 24px;
+  }
+  .brow {
+    height: 56px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .bk {
+    width: 84px;
+    font-size: 24px;
+  }
+  .bv {
+    font-weight: bold;
+    lines: 1;
+  }
+  .bempty {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 250px;
+  }
+  .bempty-img {
+    width: 144px;
+    height: 27px;
+    object-fit: fill;
+  }
+  .be1 {
+    font-size: 34px;
+    font-weight: bold;
+    margin-top: 48px;
+  }
+  .be2 {
+    font-size: 21px;
+    margin-top: 8px;
+  }
+  /* 页脚：回到普通流 + margin-top:auto 沉底（与手表 .pfoot 同一套已验证做法；
+     1.8.43 的 position:absolute + bottom 在 Vela 上不生效，页脚浮到了卡上方） */
+  .bfoot {
+    width: 336px;
+    text-align: center;
+    font-size: 22px;
+    letter-spacing: 0.5px;
+    margin-top: auto;
+    margin-bottom: 70px;
+  }
+
+  .anim-a {
+    animation-name: enterA;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  .anim-b {
+    animation-name: enterB;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  @keyframes enterA {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+  @keyframes enterB {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+</style>
+
+<script>
+  import interconnect from '@system.interconnect'
+  import app from '@system.app'
+  import storage from '@system.storage'
+  import profile from '../../common/profile'
+
+  var KEY_TRAIN = 'trainData'
+
+  // ─────────────── v1.8.42 展示归一化（纯函数，不依赖实例，便于兜底） ───────────────
+
+  /**
+   * 超长检票口截断：
+   * “4A、5A检票口,4B、5B检票口” / “4A、5A检票口，4B、5B检票口”
+   * 这类多区域值只保留第一区域并去掉“检票口”后缀 → “4A、5A”；
+   * 单个短值（如“1号检票口”）保持原样，避免改动已验收样式。
+   */
+  function normalizeGate(raw) {
+    var g = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim()
+    if (!g || g === '--') return ''
+    var hasSep = /[,，;；/]/.test(g)
+    var ticketCnt = (g.match(/检票/g) || []).length
+    if (!hasSep && ticketCnt < 2) return g
+
+    var first = hasSep ? (g.split(/[,，;；/]/)[0] || '') : g
+    first = first.trim()
+    // 无分隔符但重复“检票口”时（4A、5A检票口4B、5B检票口），在第一组“检票”处截断
+    if (!hasSep && ticketCnt >= 2) {
+      first = (g.split('检票')[0] || first).trim()
+    }
+    first = first.replace(/检票口?$/, '').trim()
+
+    // 同一区域内仍列出超过 2 个口号（4A、5A、6A…）时只保留前两个
+    var nums = first.split(/[、,，\/\s]+/).filter(function (s) { return !!s })
+    if (nums.length > 2) first = nums.slice(0, 2).join('、')
+    return first || g
+  }
+
+  /** 文本显示宽度权重：中文/全角≈1em，ASCII≈0.58em，空格≈0.3em。 */
+  function textWeight(s) {
+    s = String(s || '')
+    var w = 0
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i)
+      if (c === 32) w += 0.3
+      else if (c >= 0x2e80) w += 1
+      else w += 0.58
+    }
+    return w
+  }
+
+  /**
+   * 检票口 + 座位号联合自适应字号：以 25px 为基准估算整行宽度，
+   * 超出卡内宽时两者同步缩小（最低 13px），保证不互相挤压/换行。
+   */
+  function fitInfoFs(gateText, seatText) {
+    var base = 25
+    var avail = 308 - 14 * 2 // 卡宽 308 - pad 左右各 14
+    var labelW = 3 * 20      // “检票口”标签固定 20px
+    var need = labelW + 9 + textWeight(gateText) * base + 12 + textWeight(seatText) * base
+    if (need <= avail) return base
+    var fs = base * avail / need
+    if (fs < 13) fs = 13
+    return Math.round(fs * 10) / 10
+  }
+
+  /** 顶部状态字号：在 logo/车号/分隔线之后的剩余宽度内，23px 起按长度收缩（最低 15px）。 */
+  function fitStatusFs(status, trainNo) {
+    var base = 23
+    var avail = 280 - 34 - 8 - textWeight(trainNo) * 24 - (2 + 9 + 9) - 6
+    var w = textWeight(status)
+    if (avail <= 0 || w * base <= avail) return base
+    var fs = avail / w
+    if (fs < 15) fs = 15
+    return Math.round(fs * 10) / 10
+  }
+
+  /** 手环档站名行数：44px 下文本宽度超过 180 时折成两行（决定卡高与卡底档位）。
+      1.8.45：站名列 204→180（给竖轨列腾出 12，文字整体右移），4 字站名 176 仍保一行。
+      1.8.46：全屏铺满后左右内距 26，站名列回到 196，4 字站名仍一行。 */
+  function bandNameLines(s) {
+    var t = String(s || '')
+    if (!t) return 1
+    return textWeight(t) * 44 > 196 ? 2 : 1
+  }
+
+  /** 手环档状态胶囊字号（1.8.47）：内容宽 284，扣掉胶囊内距 36、日期（22 号）与 10px 间隙后收缩（15~23px）。
+      长状态（如“列车发车提醒”）不再压到右上日期。 */
+  function fitBandStatFs(status, dateText) {
+    var base = 23
+    var avail = 284 - 36 - textWeight(dateText) * 22 - 10
+    var w = textWeight(status)
+    if (w <= 0 || avail <= 0) return base
+    var fs = avail / w
+    if (fs > base) fs = base
+    if (fs < 15) fs = 15
+    return Math.round(fs * 10) / 10
+  }
+
+  /** 手环档检票口/座位字号（1.8.46）：每个值独占一行，按可用宽 180 单独收缩（24~40px），
+      不再让检票口与座位共享一档——旧做法会被长值拖到 22px 看不清。 */
+  function fitBandInfoFs(valText) {
+    var base = 40
+    var avail = 180
+    var w = textWeight(valText)
+    if (w <= 0) return base
+    var need = w * base
+    if (need <= avail) return base
+    var fs = base * avail / need
+    if (fs < 24) fs = 24
+    return Math.round(fs * 10) / 10
+  }
+
+  function sameDay(msA, msB) {
+    var a = new Date(msA)
+    var b = new Date(msB)
+    return a.getFullYear() === b.getFullYear()
+      && a.getMonth() === b.getMonth()
+      && a.getDate() === b.getDate()
+  }
+
+  /**
+   * 状态展示兜底（手机端为权威源，这里只修正明显滞后的票务态）：
+   *  - 已过发车时间 1 分钟且未到到达缓冲 → “行程中”（解决已进站不更新）；
+   *  - 发车当天仍是“已支付/待出行”等票务态 → 对齐焦点通知“列车发车提醒”；
+   *  - 终态（到达/取消/退票等）与检票中/已进站等实时态原样保留。
+   */
+  function deriveTrainStatus(raw, depMs, arrMs, nowMs) {
+    var s = String(raw || '待出行')
+    var now = nowMs || Date.now()
+    if (/到达|到站|终点|已结束|行程结束|已完成|取消|退票|停运/.test(s)) return s
+    if (depMs > 0 && now >= depMs + 60000) {
+      if (arrMs <= 0 || now < arrMs + 600000) return '行程中'
+    }
+    if (depMs > 0 && sameDay(now, depMs)
+      && /已支付|待出行|已购票|购票成功|出票成功|未出行/.test(s)) {
+      return '列车发车提醒'
+    }
+    return s
+  }
+
+  export default {
+    data: {
+      ready: false,
+      animCls: (typeof profile !== 'undefined' && profile.isBand) ? '' : 'anim-a',
+      pageH: profile.pageH,
+      isBand: (typeof profile !== 'undefined' && profile.isBand) ? true : false,
+      clock: '--:--',
+      theme: 'light',
+      bgPage: (typeof global !== 'undefined' && global.__theme === 'dark') ? '#000000' : '#ffffff',
+      cMain: '#101828',
+      cSub: '#5a6472',
+      cFaint: '#8a94a0',
+      cSep: '#98a2ae',
+      cStatus: '#1580ff',
+      cValue: '#101828',
+      cStatBg: '#1580ff',
+      cDotFrom: '#1580ff',
+      cDotTo: '#e5484d',
+      // 手环档：纵向车票版式（高度按 336 宽设计坐标算好后内联绑定）
+      bCardH: 611, bTopH: 84, bTrackH: 300, bBlkA: 112, bBlkB: 112, bMidH: 76,
+      bNameH1: 54, bNameH2: 54, bRailH: 232, bLabTop: 60,
+      bStatFs: 23, bGateFs: 40, bSeatFs: 40,
+      bSp0H: 47, bSp9H: 60,
+      bgFull: '/common/train_band/bg_full_light.png',
+      // 显示门控：手表档与手环档互斥，模板里不写 && 组合表达式
+      wCard: false, wNext: false, wFoot: false, wEmpty: true, bCard: false, bEmpty: true,
+      bgMain: '/common/train_v8/bg_main_light.png',
+      bgNext: '/common/train_v8/bg_next_light.png',
+      hasTrain: false,
+      hasNext: false,
+      isEmpty: true,
+      aNo: '', aStatus: '', aFrom: '', aTo: '', aDep: '', aArr: '', aDate: '',
+      aGate: '--', aSeat: '--',
+      gateHas: false,
+      // v1.8.42：状态/检票口/座位自适应字号；rawStatus/aDepMs 为本地时间兜底推导用
+      aStatusFs: 23,
+      aGateFs: 25,
+      aSeatFs: 25,
+      rawStatus: '',
+      aDepMs: 0,
+      nLine1: '', nLine2: '',
+      appName: 'WatchTransit',
+      appVer: '1.8.54',
+      appVc: 54
+    },
+
+    onInit() {
+      // 1.8.38：整段兜底——任一步抛错也只退化，不黑屏
+      try {
+        this.initUnsafe()
+      } catch (err) {
+        try { console.error('[train] onInit failed: ' + (err && err.message)) } catch (e) {}
+        try { this.applyTheme() } catch (e) {}
+        try { this.bindConnect() } catch (e) {}
+        this.ready = true
+      }
+    },
+
+    initUnsafe() {
+      var self = this
+      try {
+        var info = app.getInfo()
+        if (info) {
+          if (info.appName) self.appName = info.appName
+          if (info.versionName) self.appVer = String(info.versionName)
+          if (info.versionCode !== undefined && info.versionCode !== null) self.appVc = info.versionCode
+        }
+      } catch (e) {}
+
+      this.frameAt = 0
+      this._fp = ''
+      this._lastPersist = ''
+      this.aArrMs = 0
+      this.aDepMs = 0
+      this.rawStatus = ''
+
+      var ft = this.readThemeSync()
+      if (ft === 'dark' || ft === 'light') {
+        this.theme = ft
+        this.applyTheme()
+        this.ready = true
+      } else {
+        this.loadTheme()
+      }
+
+      try {
+        this.connect = interconnect.instance()
+      } catch (e) {
+        this.connect = null
+      }
+      this.bindConnect()
+      this.refreshFromStorage()
+
+      setTimeout(function () {
+        if (!self.ready) {
+          self.applyTheme()
+          self.ready = true
+        }
+      }, 500)
+    },
+
+    onShow() {
+      // 1.8.38：onShow 抛错同样会黑屏，整体兜底
+      try {
+        this.showUnsafe()
+      } catch (err) {
+        try { console.error('[train] onShow failed: ' + (err && err.message)) } catch (e) {}
+        try { this.applyTheme() } catch (e) {}
+        this.ready = true
+      }
+    },
+
+    showUnsafe() {
+      try { global.__currentPage = 'pages/train' } catch (e) {}
+      this.bindConnect()
+      var changed = this.syncTheme()
+      this.refreshTheme(changed)
+      this.refreshFromStorage()
+      this.playEnter()
+      this.sendAppInfo()
+      this.requestData()
+      this.startPoll()
+      this.startClock()
+    },
+
+    onError(err) {
+      // 1.8.38：运行时错误兜底——照常画主题色和内容，避免整页黑屏
+      try { console.error('[train] page error: ' + (err && err.message)) } catch (e) {}
+      try { this.applyTheme() } catch (e) {}
+      this.ready = true
+    },
+
+    onHide() {
+      this.stopPoll()
+      this.stopClock()
+    },
+
+    onDestroy() {
+      this.stopPoll()
+      this.stopClock()
+      if (this.connect) {
+        this.connect.onmessage = null
+        this.connect.onopen = null
+        this.connect.onclose = null
+        this.connect.onerror = null
+      }
+    },
+
+    bindConnect() {
+      var self = this
+      if (!this.connect) {
+        try {
+          this.connect = interconnect.instance()
+        } catch (e) {
+          this.connect = null
+        }
+      }
+      if (!this.connect) {
+        return
+      }
+      this.connect.onmessage = function (res) {
+        self.handleMessage(res && res.data)
+      }
+      this.connect.onopen = function () {
+        self.sendAppInfo()
+        self.requestData()
+      }
+      this.connect.onclose = function () {}
+      this.connect.onerror = function () {}
+    },
+
+    // 兜底轮询仅页面可见时运行（onShow 起 / onHide 停），分钟级开销可控
+    startPoll() {
+      var self = this
+      this.stopPoll()
+      this.pollTimer = setInterval(function () {
+        self.requestData()
+      }, 10000)
+    },
+
+    stopPoll() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer)
+        this.pollTimer = null
+      }
+    },
+
+    startClock() {
+      var self = this
+      this.stopClock()
+      this.tickClock()
+      this.clockTimer = setInterval(function () {
+        // v1.8.42：周期按发车时间兜底刷新“行程中”，并处理到达清卡
+        self.tickClock()
+        self.refreshDerivedStatus()
+        self.checkExpiry()
+      }, 20000)
+    },
+
+    stopClock() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+    },
+
+    handleMessage(raw) {
+      if (!raw) return
+      var msg = null
+      try {
+        msg = typeof raw === 'string' ? JSON.parse(raw) : raw
+      } catch (e) { return }
+      if (!msg || !msg.type) return
+      this.frameAt = Date.now()
+      if (msg.type === 'train_info') {
+        this.persist(msg)
+        this.apply(msg)
+      } else if (msg.type === 'train_clear') {
+        this.clearLocal()
+      }
+    },
+
+    apply(msg) {
+      var items = (msg && msg.items) || []
+      var fp = ''
+      for (var i = 0; i < items.length; i++) {
+        var o = items[i] || {}
+        fp += String(o.no) + '|' + String(o.status) + '|' + String(o.gate) + '|' + String(o.seat) + '|' + String(o.depMs) + ';'
+      }
+      if (fp === this._fp) return
+      this._fp = fp
+      if (items.length > 0) {
+        var a = items[0] || {}
+        this.hasTrain = true
+        this.isEmpty = false
+        this.aNo = String(a.no || '')
+        this.rawStatus = String(a.status || '待出行')
+        this.aDepMs = Number(a.depMs || 0)
+        this.aArrMs = Number(a.arrMs || 0)
+        this.aStatus = deriveTrainStatus(this.rawStatus, this.aDepMs, this.aArrMs)
+        this.aStatusFs = fitStatusFs(this.aStatus, this.aNo)
+        this.aFrom = String(a.from || '')
+        this.aTo = String(a.to || '')
+        this.aDep = String(a.dep || '')
+        this.aArr = String(a.arr || '')
+        this.aDate = String(a.date || '')
+        // 12306 未分配检票口时原始值为 "--"：按官方样式显示灰色小双横（gate-empty）；
+        // v1.8.42：多检票口超长值截断为第一区域（4A、5A…），并与座位号联合自适应字号。
+        var gateText = normalizeGate(a.gate)
+        this.gateHas = !!gateText
+        this.aGate = gateText || '--'
+        this.aSeat = String(a.seat || '') || '--'
+        var infoFs = fitInfoFs(this.gateHas ? this.aGate : '--', this.aSeat)
+        this.aGateFs = infoFs
+        this.aSeatFs = infoFs
+        // 手环档：胶囊底色按状态语义取色，字号/数据字号单独按 336 宽算
+        this.cStatBg = this.bandStatColor(this.aStatus)
+        this.bStatFs = fitBandStatFs(this.aStatus, this.aDate)
+        this.bGateFs = fitBandInfoFs(this.gateHas ? this.aGate : '--')
+      this.bSeatFs = fitBandInfoFs(this.aSeat)
+      } else {
+        this.hasTrain = false
+        this.isEmpty = true
+        this.aArrMs = 0
+      }
+      if (items.length > 1) {
+        var n = items[1] || {}
+        this.hasNext = true
+        this.nLine1 = String(n.dateShort || '') + ' ' + String(n.week || '') + '丨' + String(n.no || '')
+        this.nLine2 = String(n.dep || '') + ' ' + String(n.from || '') + '出发'
+      } else {
+        this.hasNext = false
+      }
+      this.computeBandLayout()
+      this.syncShows()
+      this.checkExpiry()
+    },
+
+    /** 手环档显示门控：手表四块与手环两块互斥（模板里不写 && 组合表达式）。 */
+    syncShows() {
+      var band = !!this.isBand
+      this.wCard = !band && this.hasTrain
+      this.wNext = !band && this.hasNext
+      this.wFoot = !band && this.hasTrain
+      this.wEmpty = !band && this.isEmpty
+      this.bCard = band && this.hasTrain
+      this.bEmpty = band && this.isEmpty
+    },
+
+    /** 手环档状态胶囊底色：行程中/其它取主题主色，发车提醒一档取绿色。 */
+    bandStatColor(status) {
+      var s = String(status || '')
+      if (/发车提醒|检票|进站|候车|等待/.test(s)) {
+        return this.theme === 'dark' ? '#1f8a4c' : '#018237'
+      }
+      return this.cStatus
+    },
+
+    /**
+     * 手环档纵向车票版式几何（336 宽设计坐标，数值与预览稿 1:1）：
+     *  24 顶部内距 / 车次行 40 / 14 / 状态行 40 / 26 / 站点轨道 / 24 分隔 1 / 20 / 数据两行 96 / 26。
+     * 站点轨道 = 出发块（58 时间 + 54/108 站名）+ 中段 76（列车插图）+ 到达块。
+     * 卡高随「站名行数」分 3 档，分别对应已烘焙的 9-patch 卡底 _1/_2/_3。
+     */
+    computeBandLayout() {
+      if (!this.isBand) return
+      var lineH = 54
+      var tmH = 58
+      var n1 = bandNameLines(this.aFrom)
+      var n2 = bandNameLines(this.aTo)
+      this.bNameH1 = lineH * n1
+      this.bNameH2 = lineH * n2
+      this.bBlkA = tmH + this.bNameH1
+      this.bBlkB = tmH + this.bNameH2
+      this.bMidH = 76
+      this.bTrackH = this.bBlkA + this.bMidH + this.bBlkB
+      this.bRailH = this.bBlkA + this.bMidH - 20
+      this.bLabTop = tmH + 2
+      // 1.8.46 全屏铺满：页高 = 时钟区 88 + 内容块 + 页脚块 52；内容块上下用动态留白均分，
+      // 不再受卡边框限制，站名多一行时由留白吸收，页脚始终贴底不越界。
+      var pageH = Number(this.pageH || 824)
+      var topH = 116
+      var footBlock = 100
+      this.bCardH = pageH - topH - footBlock
+      var contentH = 48 + 14 + 40 + 26 + this.bTrackH + 24 + 1 + 20 + 56 + 56
+      var slack = this.bCardH - contentH
+      if (slack < 0) slack = 0
+      this.bSp0H = Math.round(slack * 0.44)
+      this.bSp9H = slack - this.bSp0H
+      this.bTopH = topH
+      this.bgFull = '/common/train_band/bg_full_' + (this.theme === 'dark' ? 'dark' : 'light') + '.png'
+    },
+
+    /** 没有真实数据时显示空态，只认真实 train_info 或本地存储恢复。 */
+    showEmpty() {
+      this.hasTrain = false
+      this.hasNext = false
+      this.isEmpty = true
+      this.aNo = ''
+      this.aStatus = ''
+      this.aFrom = ''
+      this.aTo = ''
+      this.aDep = ''
+      this.aArr = ''
+      this.aDate = ''
+      this.aGate = '--'
+      this.aSeat = '--'
+      this.gateHas = false
+      this.aArrMs = 0
+      this.aDepMs = 0
+      this.rawStatus = ''
+      this.nLine1 = ''
+      this.nLine2 = ''
+      this.computeBandLayout()
+      this.syncShows()
+    },
+
+    tickClock() {
+      try {
+        var d = new Date()
+        var hh = d.getHours()
+        var mm = d.getMinutes()
+        var ctxt = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm
+        if (ctxt !== this.clock) this.clock = ctxt
+      } catch (e) {
+        this.clock = '--:--'
+      }
+    },
+
+    // 手机端是权威源；本兜底只防手机长期休眠时手表挂着已到达的旧卡：
+    // 到达时间过去 10 分钟仍无新帧 → 本地清掉，等下一帧再恢复
+    checkExpiry() {
+      if (!this.hasTrain || !this.aArrMs) return
+      if (Date.now() > this.aArrMs + 600000) {
+        this.clearLocal()
+      }
+    },
+
+    persist(msg) {
+      var cur = ''
+      try { cur = global.__currentPage || '' } catch (e) {}
+      if (cur !== 'pages/train') return
+      var payload = JSON.stringify(msg)
+      if (payload === this._lastPersist) return
+      this._lastPersist = payload
+      try {
+        storage.set({ key: KEY_TRAIN, value: payload, success: function () {}, fail: function () {} })
+      } catch (e) {}
+    },
+
+    clearLocal() {
+      try {
+        storage.set({ key: KEY_TRAIN, value: '', success: function () {}, fail: function () {} })
+      } catch (e) {}
+      this._lastPersist = ''
+      this._fp = ''
+      this.showEmpty()
+    },
+
+    refreshFromStorage() {
+      var self = this
+      var askedAt = Date.now()
+      storage.get({
+        key: KEY_TRAIN,
+        success: function (res) {
+          if (self.frameAt > askedAt) return
+          var v = self.unwrap(res)
+          if (!v) {
+            self.showEmpty()
+            return
+          }
+          try {
+            self.apply(JSON.parse(v))
+          } catch (e) {
+            self.showEmpty()
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    unwrap(res) {
+      if (res === undefined || res === null) return ''
+      if (typeof res === 'object' && res.data !== undefined) return res.data
+      return res
+    },
+
+    sendMsg(payload) {
+      if (!this.connect) return
+      payload.app = this.appName
+      payload.v = this.appVer
+      payload.vc = this.appVc
+      try {
+        this.connect.send({
+          data: payload,
+          success: function () {},
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    sendAppInfo() {
+      this.sendMsg({ type: 'app_info' })
+    },
+
+    requestData() {
+      this.sendMsg({ type: 'get_train_info' })
+    },
+
+    // v1.8.42：定时器周期调用——按发车/到达时间兜底修正顶部状态（如“已进站”→“行程中”）
+    refreshDerivedStatus() {
+      if (!this.hasTrain) return
+      var ds = deriveTrainStatus(this.rawStatus, this.aDepMs, this.aArrMs)
+      if (ds && ds !== this.aStatus) {
+        this.aStatus = ds
+        this.aStatusFs = fitStatusFs(ds, this.aNo)
+      }
+    },
+
+    playEnter() {
+      // 1.8.38：手环档不做进场动画——32MB 内存 / 低刷屏上动画收益低，
+      // 且整页动画重排是「进页即黑屏重启」的可疑来源之一，先摘掉降风险
+      if (typeof profile !== 'undefined' && profile.isBand) {
+        return
+      }
+      this.animCls = this.animCls === 'anim-a' ? 'anim-b' : 'anim-a'
+    },
+
+    readThemeSync() {
+      var t = ''
+      try { if (typeof global !== 'undefined' && global.__theme) t = global.__theme } catch (e) {}
+      if (t !== 'dark' && t !== 'light') {
+        try { t = (this.$app && this.$app.themeCache) ? this.$app.themeCache : '' } catch (e) {}
+      }
+      return t
+    },
+
+    syncTheme() {
+      var t = this.readThemeSync()
+      if (t !== 'dark' && t !== 'light') return false
+      if (t !== this.theme) {
+        this.theme = t
+        this.applyTheme()
+        this.ready = true
+        return true
+      }
+      this.ready = true
+      return false
+    },
+
+    refreshTheme(skip) {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          var t = v === 'dark' ? 'dark' : 'light'
+          if (!skip && t !== self.theme) {
+            self.theme = t
+            self.applyTheme()
+            self.ready = true
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    loadTheme() {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          self.theme = v === 'dark' ? 'dark' : 'light'
+          self.applyTheme()
+          self.ready = true
+        },
+        fail: function () {
+          self.theme = 'light'
+          self.applyTheme()
+          self.ready = true
+        }
+      })
+    },
+
+    applyTheme() {
+      var dark = this.theme === 'dark'
+      if (dark) {
+        this.bgPage = '#000000'
+        this.cMain = '#ffffff'
+        this.cSub = '#9aa0a8'
+        this.cFaint = '#6b7078'
+        this.cSep = '#8a919c'
+        this.cStatus = '#4d8dff'
+        this.cValue = '#cfd3da'
+        this.bgMain = '/common/train_v8/bg_main_dark.png'
+        this.bgNext = '/common/train_v8/bg_next_dark.png'
+        this.cDotFrom = '#4d8dff'
+        this.cDotTo = '#ff7878'
+      } else {
+        this.bgPage = '#ffffff'
+        this.cMain = '#101828'
+        this.cSub = '#5a6472'
+        this.cFaint = '#8a94a0'
+        this.cSep = '#98a2ae'
+        this.cStatus = '#1580ff'
+        this.cValue = '#101828'
+        this.bgMain = '/common/train_v8/bg_main_light.png'
+        this.bgNext = '/common/train_v8/bg_next_light.png'
+        this.cDotFrom = '#1580ff'
+        this.cDotTo = '#e5484d'
+      }
+      // 手环档：胶囊底色与卡底 9-patch 跟主题走（卡底档位依赖站名行数，重新算一次）
+      // 1.8.44：卡底图万一取不到时用纯色兜底，避免整卡透明看不出内容
+      this.bgCardFill = dark ? '#171c2b' : '#f3f7fd'
+      this.cStatBg = this.bandStatColor(this.aStatus)
+      this.computeBandLayout()
+      try { if (this.$app) this.$app.themeCache = this.theme } catch (e) {}
+      try { if (typeof global !== 'undefined') global.__theme = this.theme } catch (e) {}
+    }
+  }
+</script>

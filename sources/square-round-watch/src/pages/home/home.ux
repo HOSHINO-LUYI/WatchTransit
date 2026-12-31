@@ -1,0 +1,955 @@
+<template>
+  <div class="page" style="width: 100%; height: {{pageH}}px; background-color: {{bgPage}};">
+    <div class="wrap {{isBand?'b-wrap':''}} {{animCls}}" if="{{ready}}" style="background-color: {{bgPage}};">
+
+      <!-- 1.8.18 顶栏：去胶囊底，纯文字加大；左「设置」右时间 -->
+      <!-- 1.8.44：手环档单独一条 336 宽时钟行（不用 class 叠加，避免被 .topbar 的 40 内距/space-between 覆盖），
+           时钟铺满整行做 text-align 居中 -->
+      <div class="b-topbar" if="{{isBand}}">
+        <text class="b-time" style="color: {{cMain}};">{{clock}}</text>
+      </div>
+      <div class="topbar" if="{{!isBand}}">
+        <text class="about-t" style="color: {{cMain}};" onclick="gotoSettings()">设置</text>
+        <text class="time" style="color: {{cMain}};">{{clock}}</text>
+      </div>
+
+      <!-- 1.8.24：三卡已整屏放下 → 弃 list 改固定 div 列（list-item 真机会裁切卡底左缘且仍可拖动）；
+           行内节点零内联 style、条件走 show 的安全约束保持不变 -->
+      <div class="cards {{isBand?'b-cards':''}}">
+        <!-- 高铁行程卡：图标=智能助理；有行程时标题「车次｜状态」，副行「发车时间 出发站出发」 -->
+        <div class="card {{isBand?'b-card':''}}" onclick="gotoTrain()">
+          <image class="card-bg {{isBand?'b-card-bg':''}}" src="{{trainBg}}"></image>
+          <div class="icon-box {{isBand?'b-icon-box':''}}">
+            <image class="icon {{isBand?'b-icon':''}} icon-round" src="{{trainIcon}}"></image>
+          </div>
+          <div class="card-info {{isBand?'b-info':''}}">
+            <div class="card-title-row {{isBand?'b-title-row':''}}">
+              <text class="card-title {{isBand?'b-title':''}} t-blue">{{trainTitle}}</text>
+              <div class="active-dot {{isBand?'b-dot':''}} dot-blue" show="{{trainActive}}"></div>
+            </div>
+            <text class="card-sub {{isBand?'b-sub':''}} s-blue">{{trainSummary}}</text>
+          </div>
+          <text class="chevron {{isBand?'b-chevron':''}} s-blue">›</text>
+        </div>
+
+        <div class="card {{isBand?'b-card':''}}" onclick="gotoMemory()">
+          <image class="card-bg {{isBand?'b-card-bg':''}}" src="{{memBg}}"></image>
+          <div class="icon-box {{isBand?'b-icon-box':''}}">
+            <image class="icon {{isBand?'b-icon':''}}" src="{{memoryIcon}}"></image>
+          </div>
+          <div class="card-info {{isBand?'b-info':''}}">
+            <div class="card-title-row {{isBand?'b-title-row':''}}">
+              <text class="card-title {{isBand?'b-title':''}} t-orange">{{memoryTitle}}</text>
+              <div class="active-dot {{isBand?'b-dot':''}} dot-red" show="{{memoryActive}}"></div>
+            </div>
+            <text class="card-sub {{isBand?'b-sub':''}} s-orange">{{memorySummary}}</text>
+          </div>
+          <text class="chevron {{isBand?'b-chevron':''}} s-orange">›</text>
+        </div>
+
+        <!-- 行程提醒卡：设置页品牌卡同款靛紫→深青渐变；1.8.24 图标改方标无白底 -->
+        <div class="card {{isBand?'b-card':''}}" onclick="gotoTrip()">
+          <image class="card-bg {{isBand?'b-card-bg':''}}" src="{{tripBg}}"></image>
+          <div class="icon-box {{isBand?'b-icon-box':''}}">
+            <image class="icon {{isBand?'b-icon':''}} icon-round" src="{{tripIcon}}"></image>
+          </div>
+          <div class="card-info {{isBand?'b-info':''}}">
+            <div class="card-title-row {{isBand?'b-title-row':''}}">
+              <text class="card-title {{isBand?'b-title':''}} t-white">{{tripTitle}}</text>
+              <div class="active-dot {{isBand?'b-dot':''}} dot-white" show="{{tripActive}}"></div>
+            </div>
+            <text class="card-sub {{isBand?'b-sub':''}} s-white">{{tripSummary}}</text>
+          </div>
+          <text class="chevron {{isBand?'b-chevron':''}} s-white">›</text>
+        </div>
+      </div>
+
+      <!-- 1.8.36 手环：设置入口改成贴底部圆弧的「关于」胶囊（参考系统天气页「查看更多」） -->
+      <div class="about-pill {{isBand?'b-about':''}}" show="{{isBand}}" onclick="gotoSettings()">
+        <image class="about-pill-bg {{isBand?'b-about-bg':''}}" src="{{aboutBg}}"></image>
+        <text class="about-pill-t {{isBand?'b-about-t':''}}">关于</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  .page {
+    width: 100%;
+    flex-direction: column;
+    padding: 0;
+  }
+  .wrap {
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+  }
+  .topbar {
+    height: 49px;
+    padding-top: 10px;
+    padding-left: 40px;
+    padding-right: 40px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+  .about-t {
+    font-size: 32px;
+    font-weight: bold;
+  }
+  .time {
+    font-size: 32px;
+    font-weight: bold;
+  }
+  /* 1.8.26：内缩 14 设计(=18 物理整数) 兼顾留边与亚像素安全；卡高 98(=126 物理整数)；图标 56 */
+  .card {
+    width: 308px;
+    height: 98px;
+    border-radius: 21px;
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 16px;
+    margin-left: 14px;
+    margin-right: 14px;
+    margin-bottom: 7px;
+    position: relative;
+  }
+  .cards {
+    width: 100%;
+    flex-direction: column;
+  }
+  .t-blue { color: #0B2C5F; }
+  .s-blue { color: #3A5A8C; }
+  .dot-blue { background-color: #1580ff; }
+  .t-orange { color: #5A2500; }
+  .s-orange { color: #8A5A2B; }
+  .dot-red { background-color: #E23B3B; }
+  .t-white { color: #f2f4f8; }
+  .s-white { color: #c9d2e0; }
+  .dot-white { background-color: #ffffff; }
+  .icon-round { border-radius: 10px; }
+  .card-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 308px;
+    height: 98px;
+    object-fit: fill;
+  }
+  .icon-box {
+    width: 56px;
+    height: 56px;
+    justify-content: center;
+    align-items: center;
+    margin-right: 12px;
+  }
+  .icon {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+  }
+  .card-info {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .card-title-row {
+    flex-direction: row;
+    align-items: center;
+  }
+  .card-title {
+    font-size: 22px;
+    font-weight: bold;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .active-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    margin-left: 8px;
+  }
+  .card-sub {
+    font-size: 15px;
+    margin-top: 4px;
+    lines: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chevron {
+    font-size: 28px;
+    margin-left: 8px;
+  }
+  .anim-a {
+    animation-name: enterA;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  .anim-b {
+    animation-name: enterB;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  @keyframes enterA {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+  @keyframes enterB {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+
+  /* ===== 1.8.32 手环 10/11（跑道屏 212x520 / pageH 824 / 336 坐标系）=====
+     横排「图标在左、文字在右」在 212 物理宽下文字列太窄，改成竖排：
+     图标在上、标题与说明在下，说明最多两行自动折行。
+
+     1.8.33 真机反馈修复：跑道屏两端是半圆（半径≈106 物理=168 逻辑），
+     原先卡顶 y=134/卡底 y=784 落在弧形里，第一卡顶角与第三卡底角被切。
+     按「y 处可用半宽 = sqrt(168² - dy²)」反推：
+       卡顶 150 逻辑（94.7 物理）→ 可用宽 ≈210 物理 ≥ 卡宽 194，不切；
+       卡底 736 逻辑（465 物理）→ 可用宽 ≈186 物理，仅切 4 物理，肉眼等于贴合屏弧。
+     几何预算（合计正好 824 一屏，不再需要滚动）：
+       上 82 + 顶栏 60+8 = 68 + 三卡 190*3+8*2 = 586 + 下 88 = 824
+     卡内：12 + 图标 70 + 4 + 标题 34 + 4 + 副说明 52 + 12 = 188 ≤ 190 */
+  .b-wrap {
+    padding-top: 26px;
+    padding-bottom: 0px;
+  }
+  /* 1.8.44：手环档时钟行独立成类，宽度写死、无左右内距，时钟铺满后做 text-align 居中 */
+  .b-topbar {
+    width: 336px;
+    height: 56px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .b-time {
+    width: 336px;
+    text-align: center;
+    font-size: 48px;
+    letter-spacing: 2px;
+  }
+  .b-cards {
+    align-items: center;
+    margin-top: 18px;
+  }
+  /* 1.8.37：真机上 justify-content:center 在固定高卡片里没有生效（内容整体偏上 26 逻辑），
+     改成三块绝对定位，几何完全可算：图标 20~88、标题 92~128、副行 132~158(两行到 184) */
+  .b-card {
+    width: 296px;
+    height: 190px;
+    border-radius: 40px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0px;
+    margin-left: 20px;
+    margin-right: 20px;
+    margin-bottom: 10px;
+  }
+  .b-card-bg {
+    width: 296px;
+    height: 190px;
+  }
+  .b-icon-box {
+    position: absolute;
+    left: 114px;
+    top: 24px;
+    width: 68px;
+    height: 68px;
+    margin-right: 0px;
+    margin-bottom: 0px;
+  }
+  .b-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 18px;
+  }
+  .b-info {
+    position: absolute;
+    left: 6px;
+    top: 96px;
+    width: 284px;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+  }
+  .b-title-row {
+    justify-content: center;
+  }
+  .b-title {
+    font-size: 30px;
+    line-height: 36px;
+  }
+  .b-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    margin-left: 8px;
+  }
+  /* 副说明：允许多行自动折行（去掉 nowrap），最多两行，居中。
+     20px + 284 宽是「取餐码 8842 茶百道(观音桥店)」这类常见文案单行放下的实测上限
+     （21px 时末尾括号会被挤到第二行），再长就规规矩矩折两行；
+     卡内已按两行留足高度：12+72+6+38+4+52+12 = 196 ≤ 210 */
+  .b-sub {
+    font-size: 20px;
+    line-height: 26px;
+    margin-top: 4px;
+    lines: 2;
+    text-align: center;
+    white-space: normal;
+  }
+  /* 竖排后箭头无位置，收成 0 宽隐藏（不用 display:none，Vela 下更稳） */
+  .b-chevron {
+    width: 0px;
+    font-size: 0px;
+    margin-left: 0px;
+  }
+  /* 底部「关于」胶囊：62 逻辑 ≈ 39 物理高，贴在屏幕底弧内侧（y 780 处可用宽 226 > 192） */
+  .about-pill {
+    width: 192px;
+    height: 56px;
+    border-radius: 28px;
+    background-color: #E9EEF7;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+  }
+  .about-pill-t {
+    font-size: 24px;
+    font-weight: bold;
+    color: #101828;
+  }
+  /* 1.8.37：原来只给了 margin-top，wrap 是 column+stretch，固定宽子节点会贴左；
+     wrap 宽 336，(336-192)/2 = 72，直接给左右 72 保证水平居中 */
+  .b-about {
+    position: relative;
+    width: 192px;
+    height: 56px;
+    border-radius: 28px;
+    margin-left: 72px;
+    margin-right: 72px;
+    margin-top: 34px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    background-color: #E9EEF7;
+  }
+  .b-about-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 192px;
+    height: 56px;
+    object-fit: fill;
+  }
+  .b-about-t {
+    position: relative;
+    font-size: 26px;
+    font-weight: bold;
+    color: #101828;
+  }
+</style>
+
+<script>
+  import interconnect from '@system.interconnect'
+  import router from '@system.router'
+  import app from '@system.app'
+  import storage from '@system.storage'
+  import profile from '../../common/profile'
+  import mem from '../../common/memUtil'
+  import syncCfg from '../../common/syncCfg'
+
+  var KEY_LIST = 'memoryList'
+  var KEY_TRIP = 'tripData'
+  var KEY_TRAIN = 'trainData'
+  // 1.8.24 方形图标（圆角底+白 glyph，无白圆底），与高铁卡智能助理方标同尺寸同圆角
+  var ICON_TRIP = '/common/home_v2/icon_trip_sq.png'
+  var ICON_MEM = '/common/home_v4/icon_xiaoai_sq3.png'
+
+  export default {
+    data: {
+      ready: false,
+      animCls: 'anim-a',
+      pageH: profile.pageH,
+      isBand: profile.isBand,
+      bandSmall: profile.bandSmall,
+      theme: 'light',
+      accent: '#1580ff',
+      memoryColor: '#E23B3B',
+      bgPage: (typeof global !== 'undefined' && global.__theme === 'dark') ? '#000000' : '#ffffff',
+      cMain: '#101828',
+      clock: '',
+      tripActive: false,
+      tripIcon: ICON_TRIP,
+      tripTitle: '行程提醒',
+      tripSummary: '等待手机数据',
+      memoryActive: false,
+      memoryIcon: ICON_MEM,
+      memoryTitle: '码号提醒',
+      memorySummary: '暂无码号提醒',
+      trainActive: false,
+      trainIcon: '/common/train_v1/icon_assistant.png',
+      trainTitle: '高铁行程',
+      trainSummary: '暂无高铁行程',
+      appName: 'WatchTransit',
+      appVer: '1.8.52',
+      appVc: 78,
+      // 1.8.32 手环：卡底换成 9-patch 纵向拉伸版（792x560），保证竖排高卡圆角仍是正圆
+      aboutBg: '/common/home_v7/about_pill.png',
+      trainBg: profile.isBand ? '/common/home_v6/home_train_b.png' : '/common/home_v4/home_train.png',
+      memBg: profile.isBand ? '/common/home_v6/home_mem_b.png' : '/common/home_v4/home_mem.png',
+      tripBg: profile.isBand ? '/common/home_v6/home_trip_b.png' : '/common/home_v4/home_trip.png'
+    },
+
+    onInit() {
+      var self = this
+      try {
+        var info = app.getInfo()
+        if (info) {
+          if (info.appName) self.appName = info.appName
+          if (info.versionName) self.appVer = String(info.versionName)
+          if (info.versionCode !== undefined && info.versionCode !== null) self.appVc = info.versionCode
+        }
+      } catch (e) {}
+
+      this.tripWasActive = false
+      this.bootAt = Date.now()
+      this._autoMemFp = ''
+      this.memoryItems = []
+      this.frameAt = 0
+      this.tickClock()
+
+      var ft = this.readThemeSync()
+      if (ft === 'dark' || ft === 'light') {
+        this.theme = ft
+        this.applyTheme()
+        this.ready = true
+      } else {
+        this.loadTheme()
+      }
+
+      this.connect = interconnect.instance()
+      this.bindConnect()
+      this.refreshFromStorage()
+
+      setTimeout(function () {
+        if (!self.ready) {
+          self.applyTheme()
+          self.ready = true
+        }
+      }, 500)
+    },
+
+    onShow() {
+      try { global.__currentPage = 'pages/home' } catch (e) {}
+      this.bindConnect()
+      var changed = this.syncTheme()
+      this.refreshTheme(changed)
+      this.refreshFromStorage()
+      this.playEnter()
+      this.sendAppInfo()
+      this.requestData()
+      this.startPoll()
+      this.startClock()
+    },
+
+    onHide() {
+      this.stopPoll()
+      this.stopClock()
+    },
+
+    onDestroy() {
+      this.stopPoll()
+      this.stopClock()
+      if (this.connect) {
+        this.connect.onmessage = null
+        this.connect.onopen = null
+        this.connect.onclose = null
+        this.connect.onerror = null
+      }
+    },
+
+    bindConnect() {
+      var self = this
+      if (!this.connect) this.connect = interconnect.instance()
+      this.connect.onmessage = function (res) {
+        self.handleMessage(res && res.data)
+      }
+      this.connect.onopen = function () {
+        self.sendAppInfo()
+        self.requestData()
+      }
+      this.connect.onclose = function () {}
+      this.connect.onerror = function () {}
+    },
+
+    startPoll() {
+      var self = this
+      this.stopPoll()
+      // 手机端行程/码号变化会主动推；轮询只做兜底（推送丢失时仍能刷新）
+      this.pollTimer = setInterval(function () {
+        self.requestData()
+      }, syncCfg.ms())
+    },
+
+    stopPoll() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer)
+        this.pollTimer = null
+      }
+    },
+
+    handleMessage(raw) {
+      if (!raw) return
+      var msg = null
+      try {
+        msg = typeof raw === 'string' ? JSON.parse(raw) : raw
+      } catch (e) { return }
+      if (!msg || !msg.type) return
+      this.frameAt = Date.now()
+      if (msg.type === 'sync_config') {
+        if (syncCfg.applyMsg(msg) && this.pollTimer) this.startPoll()
+        return
+      }
+      if (syncCfg.applyMsg(msg) && this.pollTimer) this.startPoll()
+
+      if (msg.type === 'trip_info') {
+        this.persistTrip(msg)
+        this.applyTrip(msg)
+        // 行程从"无"变"有"时自动进入行程页（轮询应答不重复跳转，避免把用户锁在行程页）
+        if (this.tripActive && !this.tripWasActive) {
+          this.ensurePage('pages/trip')
+        }
+        this.tripWasActive = this.tripActive
+      } else if (msg.type === 'trip_end') {
+        this.clearTripStorage()
+      } else if (msg.type === 'memory_list') {
+        this.applyMemoryItems(mem.itemsOfFrame(msg), true)
+      } else if (msg.type === 'memory_info') {
+        var incoming = mem.itemsOfFrame(msg)
+        var merged = this.memoryItems || []
+        for (var i = 0; i < incoming.length; i++) {
+          merged = mem.upsert(merged, incoming[i])
+        }
+        this.applyMemoryItems(merged, false)
+      } else if (msg.type === 'memory_clear') {
+        if (msg.code) {
+          this.applyMemoryItems(mem.removeByCode(this.memoryItems || [], msg.code, msg.scene), false)
+        } else {
+          this.applyMemoryItems([], false)
+        }
+      } else if (msg.type === 'train_info') {
+        this.persistTrain(msg)
+        this.applyTrainCard(msg)
+      } else if (msg.type === 'train_clear') {
+        this.clearTrainStorage()
+      }
+    },
+
+    ensurePage(uri) {
+      var current = ''
+      try { current = global.__currentPage || '' } catch (e) {}
+      if (current !== uri) {
+        router.push({ uri: uri })
+      }
+    },
+
+    gotoTrip() {
+      router.push({ uri: 'pages/trip' })
+    },
+
+    gotoMemory() {
+      router.push({ uri: 'pages/memory' })
+    },
+
+    gotoTrain() {
+      router.push({ uri: 'pages/train' })
+    },
+
+    gotoSettings() {
+      router.push({ uri: 'pages/settings' })
+    },
+
+    // ───────────── 行程 ─────────────
+
+    persistTrip(msg) {
+      try {
+        storage.set({ key: KEY_TRIP, value: JSON.stringify(msg), success: function () {}, fail: function () {} })
+      } catch (e) {}
+    },
+
+    clearTripStorage() {
+      try {
+        storage.set({ key: KEY_TRIP, value: '', success: function () {}, fail: function () {} })
+      } catch (e) {}
+      this.tripActive = false
+      this.tripWasActive = false
+      this.tripIcon = ICON_TRIP
+      this.tripTitle = '行程提醒'
+      this.tripSummary = '行程已结束'
+    },
+
+    applyTrip(msg) {
+      var status = String(msg.status || '')
+      var active = status !== '行程已结束' && status !== '未开始导航' && status !== ''
+      this.tripActive = !!active
+      if (active) {
+        var src = String(msg.source || msg.mapSource || '')
+        var logo = mem.mapAppLogo(src)
+        if (logo === '/common/icon.png') {
+          // source 缺失或别名（gaode/高德/bd/百度）时归一化；仍未知按手机默认联动高德
+          var low = src.toLowerCase()
+          logo = mem.mapAppLogo((low.indexOf('baidu') >= 0 || low.indexOf('bd') >= 0 || src.indexOf('百度') >= 0) ? 'baidu' : 'amap')
+        }
+        this.tripIcon = logo
+        // 1.8.19：有行程时大标题「正在行程中」，副行恢复「起点——终点」
+        this.tripTitle = '正在行程中'
+        var start = String(msg.startName || '')
+        var end = String(msg.endName || msg.terminus || '')
+        if (start && end) {
+          this.tripSummary = start + '——' + end
+        } else if (end) {
+          this.tripSummary = end
+        } else {
+          this.tripSummary = String(msg.current || msg.next || status || '导航进行中')
+        }
+      } else {
+        this.tripIcon = ICON_TRIP
+        this.tripTitle = '行程提醒'
+        this.tripSummary = status || '等待手机数据'
+      }
+    },
+
+    // ───────────── 高铁行程 ─────────────
+
+    persistTrain(msg) {
+      // 只有当前可见页才落盘：后台旧页面收到帧时不能覆盖高铁页写入的新数据
+      if (!mem.isCurrentPage('pages/home')) return
+      var payload = JSON.stringify(msg)
+      if (payload === this._lastTrainPersist) return
+      this._lastTrainPersist = payload
+      try {
+        storage.set({ key: KEY_TRAIN, value: payload, success: function () {}, fail: function () {} })
+      } catch (e) {}
+    },
+
+    clearTrainStorage() {
+      try {
+        storage.set({ key: KEY_TRAIN, value: '', success: function () {}, fail: function () {} })
+      } catch (e) {}
+      this._lastTrainPersist = ''
+      this.trainActive = false
+      this.trainTitle = '高铁行程'
+      this.trainSummary = '暂无高铁行程'
+    },
+
+    applyTrainCard(msg) {
+      var items = (msg && msg.items) || []
+      if (items.length > 0) {
+        var a = items[0]
+        this.trainActive = true
+        this.trainTitle = String(a.no || '') + '｜' + String(a.status || '待出行')
+        this.trainSummary = String(a.dep || '') + ' ' + String(a.from || '') + '出发'
+      } else {
+        this.trainActive = false
+        this.trainTitle = '高铁行程'
+        this.trainSummary = '暂无高铁行程'
+      }
+    },
+
+    // ───────────── 码号 ─────────────
+
+    /**
+     * 应用码号列表；出现"新指纹"时首页卡片标题变「有新的码号」。
+     * 已知指纹来自本地已存列表，避免同一条码号反复提示。
+     *
+     * v1.8.21：恢复「新码号自动进码号页」，但带四重守卫（见 maybeAutoMemory）：
+     * 静默恢复不跳 / 启动 8s 宽限不跳 / 同指纹只跳一次 / 仅当前可见页为主页才跳。
+     * v1.8.8 曾取消：
+     * 1.8.2 / 1.8.3 两轮真机重启的循环成因之一就是这条自动跳页：
+     * 设备重启后进程内已知指纹清空 → 收到帧就判定为新码号 → 自动跳进码号页 →
+     * 页面渲染异常 → 再次重启，必须恢复出厂才能跳出循环。
+     * 现在只在首页卡片上提示，由用户主动点进码号页。
+     */
+    applyMemoryItems(items, replace, silent) {
+      var list = []
+      var src = items || []
+      var hasNew = false
+      for (var i = 0; i < src.length; i++) {
+        var item = src[i]
+        if (!item || !String(item.code || '')) continue
+        var fp = mem.fingerprint(item)
+        if (!mem.isKnown(fp)) {
+          hasNew = true
+          mem.markKnown(fp)
+        }
+        list.push(item)
+      }
+      this.memoryItems = list
+      var fpKey = ''
+      for (var k = 0; k < list.length; k++) fpKey += mem.fingerprint(list[k]) + '|'
+      if (!replace && fpKey === this._lastFpKey) return  // 内容未变：不重建卡片/不写盘
+      this._lastFpKey = fpKey
+      this.persistMemory(list)
+
+      this.maybeAutoMemory(hasNew, fpKey, silent)
+
+      var cards = mem.buildCards(list)
+      if (cards.length > 0) {
+        var top = cards[0]
+        this.memoryActive = true
+        // 有码号时显示对应品牌 LOGO 圆标；场景码（寄存柜/排队等）用素材包彩色场景 LOGO；
+        // 都没有才回落小爱彩色 swirl（场景白描图标在浅色卡底上看不清）
+        this.memoryIcon = top.brandIcon || top.homeLogo || top.sceneLogo || ICON_MEM
+        this.memoryTitle = '有新的码号'
+        var prefix = top.prefix || ''
+        this.memorySummary = prefix ? prefix + ' ' + top.code : top.code
+      } else {
+        this.memoryActive = false
+        this.memoryIcon = ICON_MEM
+        this.memoryTitle = '码号提醒'
+        this.memorySummary = '暂无码号提醒'
+      }
+    },
+
+    // 1.8.21 守卫式自动进码号页：只响应「活推送带来的新指纹」，
+    // 存储恢复(silent)、启动宽限期、重复指纹、非主页可见 一律不跳，杜绝 1.8.2 的重启自维持循环。
+    maybeAutoMemory(hasNew, fpKey, silent) {
+      if (silent || !hasNew) return
+      if (Date.now() - this.bootAt < 8000) return
+      if (fpKey === this._autoMemFp) return
+      var cur = ''
+      try { cur = global.__currentPage || '' } catch (e) {}
+      if (cur !== 'pages/home') return
+      this._autoMemFp = fpKey
+      setTimeout(function () {
+        var c = ''
+        try { c = global.__currentPage || '' } catch (e) {}
+        if (c === 'pages/home') router.push({ uri: 'pages/memory' })
+      }, 600)
+    },
+
+    persistMemory(items) {
+      // 只有当前可见页才落盘：后台旧页面收到帧时不能覆盖码号页写入的新列表
+      if (!mem.isCurrentPage('pages/home')) return
+      var payload = JSON.stringify(items || [])
+      if (payload === this._lastPersist) return
+      this._lastPersist = payload
+      try {
+        storage.set({
+          key: KEY_LIST,
+          value: payload,
+          success: function () {},
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    refreshFromStorage() {
+      var self = this
+      var askedAt = Date.now()
+      storage.get({
+        key: KEY_TRIP,
+        success: function (res) {
+          // 读取期间若已收到手机端新帧，以新帧为准（避免旧存储覆盖新数据）
+          if (self.frameAt > askedAt) return
+          var v = self.unwrap(res)
+          if (!v) {
+            self.tripActive = false
+            self.tripIcon = ICON_TRIP
+            self.tripTitle = '行程提醒'
+            self.tripSummary = '等待手机数据'
+            return
+          }
+          try {
+            var msg = JSON.parse(v)
+            self.applyTrip(msg)
+            self.tripWasActive = self.tripActive
+          } catch (e) {
+            self.tripActive = false
+            self.tripIcon = ICON_TRIP
+            self.tripTitle = '行程提醒'
+            self.tripSummary = '等待手机数据'
+          }
+        },
+        fail: function () {}
+      })
+      storage.get({
+        key: KEY_LIST,
+        success: function (res) {
+          if (self.frameAt > askedAt) return
+          var v = self.unwrap(res)
+          if (!v) {
+            self.applyMemoryItems([], true, true)
+            return
+          }
+          try {
+            var arr = JSON.parse(v)
+            self.applyMemoryItems(arr, true, true)
+          } catch (e) {
+            self.applyMemoryItems([], true, true)
+          }
+        },
+        fail: function () {}
+      })
+      storage.get({
+        key: KEY_TRAIN,
+        success: function (res) {
+          if (self.frameAt > askedAt) return
+          var v = self.unwrap(res)
+          if (!v) {
+            self.trainActive = false
+            self.trainTitle = '高铁行程'
+            self.trainSummary = '暂无高铁行程'
+            return
+          }
+          try {
+            self.applyTrainCard(JSON.parse(v))
+          } catch (e) {
+            self.trainActive = false
+            self.trainTitle = '高铁行程'
+            self.trainSummary = '暂无高铁行程'
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    // ───────────── 通用 ─────────────
+
+    unwrap(res) {
+      if (res === undefined || res === null) return ''
+      if (typeof res === 'object' && res.data !== undefined) return res.data
+      return res
+    },
+
+    sendMsg(payload) {
+      if (!this.connect) return
+      payload.app = this.appName
+      payload.v = this.appVer
+      payload.vc = this.appVc
+      try {
+        this.connect.send({
+          data: payload,
+          success: function () {},
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    sendAppInfo() {
+      this.sendMsg({ type: 'app_info' })
+    },
+
+    requestData() {
+      this.sendMsg({ type: 'get_trip_info' })
+    },
+
+    startClock() {
+      var self = this
+      this.stopClock()
+      this.tickClock()
+      this.clockTimer = setInterval(function () {
+        self.tickClock()
+      }, 20000)
+    },
+
+    stopClock() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+    },
+
+    tickClock() {
+      var d = new Date()
+      var h = d.getHours()
+      var m = d.getMinutes()
+      // 1.8.39：分钟没变不写数据，避免每秒整页重绘
+      var ctxt = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m
+      if (ctxt !== this.clock) {
+        this.clock = ctxt
+      }
+    },
+
+    playEnter() {
+      this.animCls = this.animCls === 'anim-a' ? 'anim-b' : 'anim-a'
+    },
+
+    readThemeSync() {
+      var t = ''
+      try { if (typeof global !== 'undefined' && global.__theme) t = global.__theme } catch (e) {}
+      if (t !== 'dark' && t !== 'light') {
+        try { t = (this.$app && this.$app.themeCache) ? this.$app.themeCache : '' } catch (e) {}
+      }
+      return t
+    },
+
+    syncTheme() {
+      var t = this.readThemeSync()
+      if (t !== 'dark' && t !== 'light') return false
+      if (t !== this.theme) {
+        this.theme = t
+        this.applyTheme()
+        this.ready = true
+        return true
+      }
+      this.ready = true
+      return false
+    },
+
+    refreshTheme(skip) {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          var t = v === 'dark' ? 'dark' : 'light'
+          if (!skip && t !== self.theme) {
+            self.theme = t
+            self.applyTheme()
+            self.ready = true
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    loadTheme() {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          self.theme = v === 'dark' ? 'dark' : 'light'
+          self.applyTheme()
+          self.ready = true
+        },
+        fail: function () {
+          self.theme = 'light'
+          self.applyTheme()
+          self.ready = true
+        }
+      })
+    },
+
+    applyTheme() {
+      var dark = this.theme === 'dark'
+      if (dark) {
+        this.bgPage = '#000000'
+        this.cMain = '#f2f4f8'
+      } else {
+        this.bgPage = '#ffffff'
+        this.cMain = '#101828'
+      }
+      try { if (this.$app) this.$app.themeCache = this.theme } catch (e) {}
+      try { if (typeof global !== 'undefined') global.__theme = this.theme } catch (e) {}
+    }
+  }
+</script>

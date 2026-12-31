@@ -1,0 +1,12 @@
+{
+  "name": "trip-notify-test",
+  "version": "0.1.0",
+  "description": "红米手表6 行程通知验证快应用 (com.xiaomi.transitisland)",
+  "scripts": {
+    "build": "hap build",
+    "release": "hap build --release"
+  },
+  "browserslist": [
+    "chrome 65"
+  ]
+}

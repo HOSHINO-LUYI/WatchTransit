@@ -1,0 +1,977 @@
+<template>
+  <div class="page" style="width: 100%; height: {{pageH}}px; background-color: {{bgPage}};">
+    <!-- ready=false 时整页内容不画：首帧只有主题色底，避免深色用户先闪一帧浅色 -->
+    <div class="content {{animCls}}" if="{{ready}}" style="background-color: {{bgPage}};">
+
+      <!-- 1.8.20 顶栏：左设置 + 右时间，字号视觉对齐、内边距 40 不贴边 -->
+      <div class="topbar {{isBand?(bandSmall?'band-topbar bands-topbar':'band-topbar'):''}}" style="background-color: {{bgPage}};">
+        <text class="title {{isBand?'band-title':''}}" style="color: {{cMain}};">设置</text>
+        <text class="topclock {{isBand?'band-title':''}}" if="{{!isBand}}" style="color: {{cMain}};">{{clock}}</text>
+      </div>
+
+      <!-- 1.8.20：scroll 在真机上手滑/表冠都滚不动（两轮验证），改 list 承载整页内容。
+           list 在手表上触摸与表冠滚动都可靠（码号页同款）；每个分组一个定高 list-item，
+           行高固定不随内容变化，系统行无值时显示占位符保持两行高度恒定。 -->
+      <list class="scr" bounces="true" style="height: {{scrH}}px; background-color: {{bgPage}};">
+        <list-item type="brand" class="li li-brand {{isBand?'band-li-brand':''}}">
+          <div class="brand-card {{isBand?'band-brand':''}}" style="background-color: {{bgCard}}; border-color: {{cardBorder}};">
+            <image class="brand-bg" src="/common/mem_v57/settings_brand.png" show="{{!isBand}}"></image>
+            <image class="app-ic {{isBand?'band-ic':''}}" src="/common/icon.png"></image>
+            <div class="brand-info">
+              <text class="app-name {{isBand?'band-aname':''}}" style="color: {{brandMain}};">{{appName}}</text>
+              <div class="ver-row">
+                <text class="ver-k {{isBand?'band-ver-k':''}}" style="color: {{brandSub}};">版本</text>
+                <text class="ver-v {{isBand?'band-ver-v':''}}" style="color: {{brandMain}};">{{versionName}}</text>
+              </div>
+            </div>
+          </div>
+        </list-item>
+
+        <!-- 1.8.54：小米手环 10/11 开发者信息卡（跑道屏竖排：头像与姓名在上，仓库地址在下） -->
+        <list-item type="gdevb" class="li li-dev band-li-dev" if="{{isBand1011}}">
+          <div class="group band-group">
+            <text class="gtitle band-gtitle" style="color: {{cSub}};">开发者</text>
+            <div class="g-card band-gcard band-dev-card" style="background-color: {{bgCard}}; border-color: {{cardBorder}};">
+              <div class="band-dev-top">
+                <image class="band-dev-avatar" src="/common/dev_watch/developer_avatar.png"></image>
+                <div class="band-dev-info">
+                  <text class="band-dev-name" style="color: {{cMain}};">往不忆</text>
+                  <text class="band-dev-github" style="color: {{cSub}};">GitHub · HOSHINO-LUYI</text>
+                </div>
+              </div>
+              <text class="band-dev-repo-label" style="color: {{cSub}};">仓库地址</text>
+              <text class="band-dev-repo" style="color: {{accent}};">github.com/HOSHINO-LUYI/</text>
+              <text class="band-dev-repo" style="color: {{accent}};">HyperTransitIsland</text>
+            </div>
+          </div>
+        </list-item>
+
+        <list-item type="gdevice" class="li li-g1 {{isBand?'band-li-g1':''}}">
+          <div class="group {{isBand?'band-group':''}}">
+            <text class="gtitle {{isBand?'band-gtitle':''}}" style="color: {{cSub}};">设备</text>
+            <div class="g-card {{isBand?'band-gcard':''}}" style="background-color: {{bgCard}}; border-color: {{cardBorder}};">
+              <div class="line {{isBand?'band-line':''}}">
+                <text class="k {{isBand?'band-k':''}}" style="color: {{cK}};">设备型号</text>
+                <div class="flex1"></div>
+                <text class="v2 {{isBand?'band-v band-vt':''}}" lines="2" style="color: {{cMain}};">{{deviceModel}}</text>
+              </div>
+              <div class="line {{isBand?'band-line':''}}">
+                <text class="k {{isBand?'band-k':''}}" style="color: {{cK}};">系统</text>
+                <div class="flex1"></div>
+                <text class="v2 {{isBand?'band-v':''}}" style="color: {{cMain}};">{{osText ? osText : '—'}}</text>
+              </div>
+            </div>
+          </div>
+        </list-item>
+
+        <list-item type="gconn" class="li li-g2 {{isBand?'band-li-g2':''}}">
+          <div class="group {{isBand?'band-group':''}}">
+            <text class="gtitle {{isBand?'band-gtitle':''}}" style="color: {{cSub}};">连接状态</text>
+            <div class="g-card {{isBand?'band-gcard':''}}" style="background-color: {{bgCard}}; border-color: {{cardBorder}};">
+              <div class="line {{isBand?'band-line':''}}">
+                <text class="k {{isBand?'band-k':''}}" style="color: {{cK}};">连接</text>
+                <div class="flex1"></div>
+                <div class="gdot {{isBand?'band-gdot':''}}" style="background-color: {{dotColor}};"></div>
+                <text class="v {{isBand?'band-v':''}}" style="color: {{stateColor}};">{{syncText}}</text>
+              </div>
+              <div class="line {{isBand?'band-line':''}}">
+                <text class="k {{isBand?'band-k':''}}" style="color: {{cK}};">最后同步</text>
+                <div class="flex1"></div>
+                <text class="v {{isBand?'band-v':''}}" style="color: {{cMain}};">{{lastSync}}</text>
+              </div>
+            </div>
+          </div>
+        </list-item>
+
+        <list-item type="glook" class="li li-g3 {{isBand?'band-li-g3':''}}">
+          <div class="group {{isBand?'band-group':''}}">
+            <text class="gtitle {{isBand?'band-gtitle':''}}" style="color: {{cSub}};">外观</text>
+            <div class="g-card {{isBand?'band-gcard':''}}" style="background-color: {{bgCard}}; border-color: {{cardBorder}};">
+              <div class="line {{isBand?'band-line':''}}" onclick="toggleTheme()">
+                <text class="k {{isBand?'band-k':''}}" style="color: {{cK}};">应用主题</text>
+                <div class="flex1"></div>
+                <text class="v {{isBand?'band-v band-vs':''}}" style="color: {{cMain}};">{{themeText}}</text>
+                <div class="sw {{isBand?'band-sw':''}}" style="background-color: {{swBg}};">
+                  <div class="knob {{isBand?'band-knob':''}}" style="margin-left: {{knobMl}}px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </list-item>
+        <!-- 1.8.31：底部空白余量，让最后一组卡片能滑到屏幕中部 -->
+        <list-item type="tail" class="li li-tail"></list-item>
+      </list>
+    </div>
+  </div>
+</template>
+
+<style>
+  /* 页面高由内联 pageH 决定（432x514 屏换算逻辑高约 400），不依赖 height:100% */
+  .page {
+    width: 100%;
+    flex-direction: column;
+    padding: 0;
+  }
+  /* ready 门控后的内容根：铺满整页 */
+  .content {
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+  }
+  .topbar {
+    height: 56px;
+    padding-top: 16px;
+    padding-left: 40px;
+    padding-right: 40px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .title {
+    font-size: 30px;
+    font-weight: bold;
+  }
+  .topclock {
+    font-size: 32px;
+    font-weight: bold;
+  }
+  /* 1.8.20：list 承载整页内容（scroll 真机滚不动）；定高视口 = pageH - 顶栏 56 */
+  .scr {
+    width: 100%;
+    background-color: transparent;
+  }
+  .li {
+    width: 100%;
+    flex-direction: column;
+  }
+  .li-brand { height: 128px; }
+  .li-g1 { height: 156px; }
+  .li-g2 { height: 156px; }
+  .li-g3 { height: 112px; }
+  .li-tail { height: 200px; }
+  .band-li-brand { height: 116px; }
+  .band-li-g1 { height: 212px; }
+  .band-li-g2 { height: 212px; }
+  .band-li-g3 { height: 150px; }
+
+  /* 1.8.20 置顶品牌卡：手机同款暗彩渐变烘焙底 + 白字；描边增强浅色可读性 */
+  .brand-card {
+    margin-left: 8px;
+    margin-right: 8px;
+    margin-top: 6px;
+    border-radius: 28px;
+    padding: 20px 18px;
+    flex-direction: row;
+    align-items: center;
+    position: relative;
+    border-width: 1px;
+    border-style: solid;
+  }
+  .brand-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 320px;
+    height: 116px;
+  }
+  .app-ic {
+    width: 76px;
+    height: 76px;
+  }
+  .brand-info {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 18px;
+  }
+  .app-name {
+    font-size: 26px;
+    font-weight: bold;
+  }
+  .ver-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .ver-k {
+    font-size: 18px;
+  }
+  .ver-v {
+    font-size: 18px;
+    margin-left: 8px;
+  }
+
+  /* 1.8.18：分组标题外置卡片左上（20 加粗），卡内只留数据行 */
+  .group {
+    flex-direction: column;
+    margin-top: 20px;
+  }
+  .gtitle {
+    font-size: 20px;
+    font-weight: bold;
+    margin-left: 20px;
+    margin-bottom: 8px;
+  }
+  .g-card {
+    margin-left: 8px;
+    margin-right: 8px;
+    margin-top: 0px;
+    border-radius: 24px;
+    padding: 6px 18px;
+    flex-direction: column;
+    border-width: 1px;
+    border-style: solid;
+  }
+  .line {
+    height: 44px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .k {
+    font-size: 17px;
+  }
+  .v {
+    font-size: 19px;
+    font-weight: bold;
+  }
+  /* 设备型号/系统版本：名字可能较长，单行省略 */
+  .v2 {
+    font-size: 19px;
+    font-weight: bold;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .flex1 {
+    flex: 1;
+  }
+  .gdot {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    margin-right: 7px;
+  }
+  .sw {
+    width: 50px;
+    height: 28px;
+    border-radius: 14px;
+    flex-direction: row;
+    align-items: center;
+    padding: 4px;
+    margin-left: 10px;
+  }
+  .knob {
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background-color: #ffffff;
+  }
+
+  /* ============ v1.7.5：手环设置页重构（居中标题 + 大字号分组卡） ============
+     1.8.38 真机修复：
+       · 右值仍被截成「小米手…」「01:…」—— Vela 里 flex 文本子节点会被
+         flex1 压到剩余宽度再 ellipsis（flex-shrink:0 不生效）。改成
+         标签 96px + 值 160px 双定宽、值 text-align:right，不再靠 flex
+         分配宽度；长型号（band-vt）允许两行；
+       · 左侧标签浅灰在浅色卡上几乎看不清 —— 行标签改用更深的 cK；
+       · 顶部留白略收紧（padding-top 60→56、标题 32→30），标题更贴屏顶；
+       · 卡左右 margin 11→13、内边距 16→14，值列可用宽度反而更宽。 */
+  .band-topbar {
+    height: 96px;
+    padding-top: 40px;
+    padding-left: 18px;
+    padding-right: 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+  .band-title {
+    font-size: 32px;
+    font-weight: bold;
+  }
+  .band-brand {
+    margin-left: 13px;
+    margin-right: 13px;
+    margin-top: 8px;
+    padding: 16px;
+    border-radius: 26px;
+  }
+  .band-ic {
+    width: 64px;
+    height: 64px;
+  }
+  .band-aname {
+    font-size: 26px;
+  }
+  .band-ver-k,
+  .band-ver-v {
+    font-size: 19px;
+  }
+  .band-group {
+    margin-top: 24px;
+  }
+  .band-gcard {
+    margin-left: 13px;
+    margin-right: 13px;
+    margin-top: 0px;
+    padding: 10px 14px;
+    border-radius: 26px;
+  }
+  .band-gtitle {
+    font-size: 23px;
+    margin-left: 18px;
+    margin-bottom: 8px;
+  }
+  .band-line {
+    height: 62px;
+  }
+  .band-k {
+    width: 96px;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .band-v {
+    width: 160px;
+    font-size: 22px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .band-vt {
+    line-height: 26px;
+  }
+  .band-vs {
+    width: 88px;
+  }
+  .band-gdot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    margin-right: 6px;
+    margin-left: 0px;
+  }
+  .band-sw {
+    width: 60px;
+    height: 34px;
+    border-radius: 17px;
+    padding: 5px;
+    margin-left: 12px;
+  }
+  .band-knob {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+  }
+  .bands-topbar {
+    height: 104px;
+    padding-top: 68px;
+  }
+
+  /* ============ v1.6.6：进场动效 ============
+     两个等效关键帧轮流挂（anim-a / anim-b）：每次 onShow 切一次类名重新触发。
+     v1.6.5 从 opacity 0 起淡入＝整页先消失再出现，用户感知为"闪屏"；
+     v1.6.6 去掉 opacity，只做 18px 上浮归位（内容始终可见），
+     曲线改 cubic-bezier(0.16,1,0.3,1)：起步快、落点缓，比线性淡入更跟手。
+     基础样式不带 opacity，动画不被支持时只会"不动"，不会白屏。 */
+  .anim-a {
+    animation-name: enterA;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  .anim-b {
+    animation-name: enterB;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  @keyframes enterA {
+    0% { transform: translateY(18px); }
+    100% { transform: translateY(0px); }
+  }
+  @keyframes enterB {
+    0% { transform: translateY(18px); }
+    100% { transform: translateY(0px); }
+  }
+
+  /* 1.8.54：手环 10/11 跑道屏开发者信息卡 */
+  .band-li-dev { height: 236px; }
+  .band-dev-card {
+    height: 172px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 12px 14px;
+  }
+  .band-dev-top {
+    width: 100%;
+    height: 74px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .band-dev-avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+    flex-shrink: 0;
+  }
+  .band-dev-info {
+    flex: 1;
+    flex-direction: column;
+    margin-left: 12px;
+    justify-content: center;
+  }
+  .band-dev-name {
+    font-size: 26px;
+    font-weight: bold;
+    line-height: 38px;
+  }
+  .band-dev-github {
+    font-size: 15px;
+    line-height: 20px;
+    margin-top: 2px;
+  }
+  .band-dev-repo-label {
+    width: 100%;
+    font-size: 17px;
+    line-height: 22px;
+    margin-top: 8px;
+  }
+  .band-dev-repo {
+    width: 100%;
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+</style>
+
+<script>
+  import interconnect from '@system.interconnect'
+  import app from '@system.app'
+  import storage from '@system.storage'
+  import device from '@system.device'
+  import profile from '../../common/profile'
+
+  export default {
+    data: {
+      ready: false,
+      animCls: 'anim-a',
+      // 页面高/滚动区高/档位：1.7.0 起取自构建期 profile（按型号出包，不再运行时探测）
+      pageH: profile.pageH,
+      // 手环顶栏含弧形屏安全区，滚动区必须按对应顶栏高度扣减
+      scrH: profile.pageH - (profile.isBand ? (profile.bandSmall ? 104 : 96) : 56),
+      // v1.6.9：手环窄屏标记（profile 按型号固定）
+      isBand: profile.isBand,
+      bandSmall: profile.bandSmall,
+      // 仅小米手环 10/11（跑道屏通用包）显示开发者卡
+      isBand1011: profile.isBand === true && profile.bandSmall !== true,
+      theme: 'light',
+      themeText: '浅色',
+      accent: '#1580ff',
+      bgPage: (typeof global !== 'undefined' && global.__theme === 'dark') ? '#000000' : '#ffffff',
+      bgCard: '#f4f6fb',
+      cMain: '#101828',
+      cSub: '#7b8699',
+      cK: '#55606f',
+      swBg: '#c9ced8',
+      knobMl: 0,
+      dotColor: '#b9bec7',
+      stateColor: '#7b8699',
+      connStatus: 0,
+      clock: '',
+      cardBorder: '#d8dee9',
+      brandMain: '#f2f4f8',
+      brandSub: '#c9d2e0',
+      syncText: '检测中',
+      lastSync: '--:--:--',
+      appName: 'WatchTransit',
+      versionName: '1.8.54',
+      versionCode: 54,
+      // v1.6.6：型号双来源——phoneModel（手机端上报，权威）/ sysModel（device.getInfo 兜底）
+      deviceModel: '未知设备',
+      phoneModel: '',
+      sysModel: '',
+      osText: ''
+    },
+
+    setState(on, text) {
+      this.connStatus = on ? 1 : 0
+      this.syncText = text
+      this.dotColor = on ? '#22c55e' : (this.theme === 'dark' ? '#6b7280' : '#b9bec7')
+      this.stateColor = on ? this.accent : this.cSub
+    },
+
+    onInit() {
+      var self = this
+      try {
+        var info = app.getInfo()
+        if (info) {
+          self.appName = info.appName || self.appName
+          self.versionName = info.versionName || self.versionName
+          if (info.versionCode !== undefined && info.versionCode !== null) {
+            self.versionCode = info.versionCode
+          }
+        }
+      } catch (e) {}
+
+      // 1.8.20 顶栏时间
+      this.tickClock()
+      this.clockTimer = setInterval(function () { self.tickClock() }, 20000)
+
+      // 设备型号 / 系统版本（异步）
+      this.loadDeviceInfo()
+
+      // 主题取值顺序：global（同步）→ $app 缓存（同步）→ 存储（异步兜底）。
+      // 同步源命中就直接着色并 ready=true；模板用 if="{{ready}}" 门控整页内容，
+      // 所以首帧只有主题色底，不会先画一帧浅色再纠正
+      var ft = ''
+      try {
+        if (typeof global !== 'undefined' && global.__theme) {
+          ft = global.__theme
+        }
+      } catch (e) {}
+      if (ft !== 'dark' && ft !== 'light') {
+        try {
+          ft = (this.$app && this.$app.themeCache) ? this.$app.themeCache : ''
+        } catch (e) {
+          ft = ''
+        }
+      }
+      if (ft === 'dark' || ft === 'light') {
+        this.theme = ft
+        this.applyTheme()
+        this.ready = true
+      } else {
+        this.loadTheme()
+      }
+
+      this.connect = interconnect.instance()
+      this.bindConnect()
+
+      // 兜底：存储回调若迟迟不回，500ms 后按当前主题强行显示，避免整页空白
+      setTimeout(function () {
+        if (!self.ready) {
+          self.applyTheme()
+          self.ready = true
+        }
+      }, 500)
+    },
+
+    // interconnect 是全局单例，四个回调都挂在实例上：另一页 onInit 会把它们覆盖，
+    // 另一页 onDestroy 会把它们置成 null。所以每次回到本页都必须重新挂，
+    // 否则从设置页返回后本页就再也收不到任何下行消息（表现为一直"等待手机数据"）。
+    bindConnect() {
+      var self = this
+      if (!this.connect) {
+        this.connect = interconnect.instance()
+      }
+      this.connect.onmessage = function (res) {
+        var raw = res && res.data
+        if (!raw) {
+          return
+        }
+        var msg = null
+        try {
+          msg = typeof raw === 'string' ? JSON.parse(raw) : raw
+        } catch (e) {
+          return
+        }
+        if (msg && msg.type === 'trip_end' && msg.exitApp) {
+          // v1.6.8：停留在设置页时行程结束，同样按手机端指令 3 秒后自动退出
+          if (self.exitTimer) {
+            clearTimeout(self.exitTimer)
+          }
+          self.exitTimer = setTimeout(function () {
+            self.exitTimer = null
+            try {
+              self.$app.exit()
+            } catch (e) {}
+          }, 3000)
+          return
+        }
+        if (msg && (msg.type === 'trip_info' || msg.type === 'pong')) {
+          if (self.exitTimer) {
+            clearTimeout(self.exitTimer)
+            self.exitTimer = null
+          }
+          self.setState(1, '已连接')
+          if (msg.type === 'trip_info' && msg.updatedAt) {
+            self.lastSync = msg.updatedAt
+          }
+          // v1.6.6：设备名随行程下行实时刷新（不必等下次进页读存储）
+          if (msg.type === 'trip_info' && msg.watchModel) {
+            var wm = String(msg.watchModel).replace(/^\s+|\s+$/g, '')
+            if (wm && wm !== self.phoneModel) {
+              self.phoneModel = wm
+              self.refreshModel()
+            }
+          }
+        }
+      }
+      this.connect.onopen = function () {
+        self.setState(1, '已连接')
+        self.sendAppInfo()
+        self.ping()
+      }
+      this.connect.onclose = function () {
+        self.setState(0, '未连接')
+      }
+      this.connect.onerror = function () {
+        self.setState(0, '未连接')
+      }
+    },
+
+    onShow() {
+      this.bindConnect()
+      // 主题：同步源有值就立刻跟上；同步源刚改过主题时本次不再用存储结果覆盖
+      // （存储写入有延迟，覆盖会把主题翻回去闪一下）
+      var changed = this.syncTheme()
+      this.refreshTheme(changed)
+      this.checkConn()
+      this.ping()
+      this.readPhoneModel()
+      this.playEnter()
+    },
+
+    onDestroy() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+      if (this.exitTimer) {
+        clearTimeout(this.exitTimer)
+        this.exitTimer = null
+      }
+      if (this.connect) {
+        this.connect.onmessage = null
+        this.connect.onopen = null
+        this.connect.onclose = null
+        this.connect.onerror = null
+      }
+    },
+
+    tickClock() {
+      var d = new Date()
+      var h = d.getHours()
+      var m = d.getMinutes()
+      // 1.8.39：分钟没变不写数据，避免每秒整页重绘
+      var ctxt = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m
+      if (ctxt !== this.clock) {
+        this.clock = ctxt
+      }
+    },
+
+    // 进场动效：a/b 两个等效关键帧轮流挂，切类名即可重新触发一次淡入上浮
+    playEnter() {
+      this.animCls = this.animCls === 'anim-a' ? 'anim-b' : 'anim-a'
+    },
+
+    // 设备型号 / 系统版本。
+    // v1.6.6：实测 Watch 6 上 device.getInfo 返回的是 Vela 运行时通用值
+    // （model≈"Vela ap…"、osVersionName="0.0.0"），不是穿戴设备商品名；
+    // 而手机端随 trip_info 下发的 watchModel（穿戴 SDK Node.name，如 REDMI Watch 6）
+    // 才是用户认识的名字。故优先级反转：手机端上报 > device.getInfo（且过滤 Vela 通用值）。
+    loadDeviceInfo() {
+      var self = this
+      // 1) 手机端上报的设备名（行程页写进存储）——权威来源，先读
+      this.readPhoneModel()
+      // 2) device.getInfo 兜底（异步）：仅当型号不像 Vela 运行时通用值时才采用
+      try {
+        device.getInfo({
+          success: function (info) {
+            if (!info) {
+              return
+            }
+            self.applySysDevice(info.brand, info.model,
+              info.osVersionName || '', info)
+          },
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    readPhoneModel() {
+      var self = this
+      try {
+        storage.get({
+          key: 'watchModel',
+          success: function (res) {
+            var v = res
+            if (res && typeof res === 'object' && res.data !== undefined) {
+              v = res.data
+            }
+            var name = String(v || '').replace(/^\s+|\s+$/g, '')
+            if (name && name !== self.phoneModel) {
+              self.phoneModel = name
+              self.refreshModel()
+            }
+          },
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    applySysDevice(brand, model, os, info) {
+      var name = this.fmtModel(brand, model)
+      if (name && !this.isRuntimeModel(name)) {
+        this.sysModel = name
+      }
+      var osv = String(os || '').replace(/^\s+|\s+$/g, '')
+      // 0.0.0 / 0 / unknown 这类占位版本不显示
+      if (osv && osv !== '0' && osv !== '0.0' && osv !== '0.0.0'
+        && osv.toLowerCase() !== 'unknown') {
+        this.osText = this.clipText(osv, 18)
+      }
+      // 1.8.31：Watch 6 实测 osVersionName 为占位 0.0.0 → 回退 Vela 平台版本号
+      // （穿戴 OS 即 Xiaomi Vela），再回退 osType，保证系统行有真实可读值
+      if (!this.osText && info) {
+        var pv = String(info.platformVersionName || '').replace(/^\s+|\s+$/g, '')
+        if (pv && pv !== '0' && pv !== '0.0' && pv !== '0.0.0') {
+          this.osText = this.clipText('Vela ' + pv, 18)
+        } else if (info.osType) {
+          this.osText = this.clipText(String(info.osType), 18)
+        }
+      }
+      this.refreshModel()
+    },
+
+    // Vela 运行时通用型号（"Vela ap"/"Vela app"/"vela" 等）不是设备商品名
+    isRuntimeModel(name) {
+      var n = String(name || '').toLowerCase()
+      return n.indexOf('vela') === 0 || n === 'ap' || n === 'app' || n === 'watch'
+    },
+
+    refreshModel() {
+      var name = this.phoneModel || this.sysModel || ''
+      this.deviceModel = name ? this.clipText(name, 18) : '未知设备'
+    },
+
+    // 型号拼装：品牌首字母大写；型号里已含品牌就不重复拼
+    fmtModel(brand, model) {
+      var b = String(brand || '').replace(/^\s+|\s+$/g, '')
+      var m = String(model || '').replace(/^\s+|\s+$/g, '')
+      if (b) {
+        b = b.charAt(0).toUpperCase() + b.substring(1)
+      }
+      if (!m) {
+        return b
+      }
+      if (!b) {
+        return m
+      }
+      if (m.toLowerCase().indexOf(b.toLowerCase()) >= 0) {
+        return m
+      }
+      return b + ' ' + m
+    },
+
+    clipText(s, n) {
+      var t = String(s || '')
+      if (t.length <= n) {
+        return t
+      }
+      return t.substring(0, n - 1) + '…'
+    },
+
+    // 同步源（global / $app）是否可用且改动了主题；true 时调用方不再用存储结果覆盖
+    syncTheme() {
+      var t = ''
+      try {
+        if (typeof global !== 'undefined' && global.__theme) {
+          t = global.__theme
+        }
+      } catch (e) {}
+      if (t !== 'dark' && t !== 'light') {
+        try {
+          t = (this.$app && this.$app.themeCache) ? this.$app.themeCache : ''
+        } catch (e) {
+          t = ''
+        }
+      }
+      if (t !== 'dark' && t !== 'light') {
+        return false
+      }
+      if (t !== this.theme) {
+        this.theme = t
+        this.applyTheme()
+        this.ready = true
+        return true
+      }
+      this.ready = true
+      return false
+    },
+
+    // $app / global 跨页共享在 Vela 上并不可靠，回页时再从存储复核一次，保证和另一页一致；
+    // skip=true（同步源刚改过主题）时只读不覆盖，避免存储写盘延迟把主题翻回去造成闪屏
+    refreshTheme(skip) {
+      var self = this
+      try {
+        storage.get({
+          key: 'theme',
+          success: function (res) {
+            var v = res
+            if (res && typeof res === 'object' && res.data !== undefined) {
+              v = res.data
+            }
+            var t = v === 'dark' ? 'dark' : 'light'
+            if (!skip && t !== self.theme) {
+              self.theme = t
+              self.applyTheme()
+              self.ready = true
+            }
+          },
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    loadTheme() {
+      var self = this
+      try {
+        storage.get({
+          key: 'theme',
+          success: function (res) {
+            // Vela 的 success 回调直接返回存储的字符串；其它实现可能返回 {data:...}，两种都兼容
+            var v = res
+            if (res && typeof res === 'object' && res.data !== undefined) {
+              v = res.data
+            }
+            self.theme = v === 'dark' ? 'dark' : 'light'
+            try {
+              if (self.$app) {
+                self.$app.themeCache = self.theme
+              }
+            } catch (e) {}
+            self.applyTheme()
+            self.ready = true
+          },
+          fail: function () {
+            self.theme = 'light'
+            self.applyTheme()
+            self.ready = true
+          }
+        })
+      } catch (e) {
+        self.applyTheme()
+        self.ready = true
+      }
+    },
+
+    applyTheme() {
+      var dark = this.theme === 'dark'
+      this.accent = '#1580ff'
+      this.themeText = dark ? '深色' : '浅色'
+      this.knobMl = dark ? (this.isBand ? 26 : 20) : 0
+      if (dark) {
+        this.bgPage = '#000000'
+        this.bgCard = '#1b1b1f'
+        this.cMain = '#f2f4f8'
+        this.cSub = '#8b94a6'
+        this.cK = '#a3adbe'
+      } else {
+        this.bgPage = '#ffffff'
+        this.bgCard = '#f4f6fb'
+        this.cMain = '#101828'
+        this.cSub = '#7b8699'
+        this.cK = '#55606f'
+      }
+      this.swBg = dark ? this.accent : '#c9ced8'
+      // 1.8.20：浅色下卡片描边加深保证边界可读；品牌卡渐变底恒为暗彩→白字
+      this.cardBorder = dark ? '#2e2e34' : '#d8dee9'
+      this.brandMain = this.isBand ? this.cMain : '#f2f4f8'
+      this.brandSub = this.isBand ? this.cSub : '#c9d2e0'
+      this.dotColor = this.connStatus === 1 ? '#22c55e' : (dark ? '#6b7280' : '#b9bec7')
+      this.stateColor = this.connStatus === 1 ? this.accent : this.cSub
+      // 任何一次着色都把结论写回两个同步源，避免它们停在旧值
+      try {
+        if (this.$app) {
+          this.$app.themeCache = this.theme
+        }
+      } catch (e) {}
+      try {
+        if (typeof global !== 'undefined') {
+          global.__theme = this.theme
+        }
+      } catch (e) {}
+    },
+
+    toggleTheme() {
+      this.theme = this.theme === 'dark' ? 'light' : 'dark'
+      this.applyTheme()
+      this.ready = true
+      // 同步到 app 缓存 + 全局：行程页被重建时只认这两个同步源。
+      // 之前只写了 $app、没写 global，global 会停留在上一次进设置页时的旧值，
+      // 于是「设置里切回浅色 → 熄屏唤醒 → 行程页」就会整屏闪一帧深色
+      try {
+        if (this.$app) {
+          this.$app.themeCache = this.theme
+        }
+      } catch (e) {}
+      try {
+        if (typeof global !== 'undefined') {
+          global.__theme = this.theme
+        }
+      } catch (e) {}
+      // 持久化，下次启动仍生效
+      storage.set({
+        key: 'theme',
+        value: this.theme,
+        success: function () {},
+        fail: function () {}
+      })
+    },
+
+    checkConn() {
+      var self = this
+      if (!this.connect) {
+        return
+      }
+      this.connect.getReadyState({
+        success: function (res) {
+          if (res && res.status === 1) {
+            self.setState(1, '已连接')
+          } else {
+            self.setState(0, '未连接')
+          }
+        },
+        fail: function () {
+          self.setState(0, '未连接')
+        }
+      })
+    },
+
+    ping() {
+      var self = this
+      if (!this.connect) {
+        return
+      }
+      this.connect.send({
+        data: {
+          type: 'get_trip_info',
+          app: this.appName,
+          v: this.versionName,
+          vc: this.versionCode,
+        },
+        success: function () {},
+        fail: function () {
+          self.setState(0, '未连接')
+        }
+      })
+    },
+
+    // 连接建立时单独报一次版本，手机端设备卡"已连接"后据此显示手表端版本号
+    sendAppInfo() {
+      if (!this.connect) {
+        return
+      }
+      this.connect.send({
+        data: {
+          type: 'app_info',
+          app: this.appName,
+          v: this.versionName,
+          vc: this.versionCode,
+        },
+        success: function () {},
+        fail: function () {}
+      })
+    },
+  }
+</script>

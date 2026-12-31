@@ -1,0 +1,1217 @@
+<template>
+  <!-- v1.8.21：新码号红点+场景白底圆标+地图图标满圆去黑边+守卫式自动进码号页；素材 v57 破缓存。
+       v1.8.20：设置页改 list 整页滚动+顶栏时间+品牌卡暗彩渐变+描边；素材 v56 破缓存；码号页顶栏并入 list；主页字号对齐/行程图标兜底；轮询降频+重建/落盘去重+冗余清理。
+       v1.8.19：设置页 scroll 子项禁收缩修复滑不动/截断；小爱改白圆底高清 swirl；主页去白描边、码号渐变加蓝；有行程大标题正在行程中+副行起终点；顶栏设置30/内边距40。
+       v1.8.18：主页两卡烘焙渐变底+毛玻璃描边、行程卡改行程提醒/正在行程中、顶栏去胶囊纯文字加大；设置页分组标题外置+品牌卡加大+连接状态文案；修复 xiaoai/apps 仍指 mem_v54 致空态感叹号。
+       v1.8.17：修复 1.8.16 安装后无限重启 —— 品类表中文键被编译器输出为裸标识符，手表 JS 引擎解析期 SyntaxError；改 [名,路径] 数组 + 新品牌取色跳过纯黑。
+       v1.8.16：根因修复 —— 手表端按 URI 缓存旧素材/旧页面资源，历次圆角/配色修复
+       因此不生效；素材目录版本化（mem_v57）每次发版换 URI 破缓存。
+       卡圆角 36→24、胶囊 24→18（用户嫌大）；场景主页 LOGO 用素材包彩色小图。
+       卡底 1x 源 + 显式 object-fit:fill 杜绝 cover 裁切；卡高 132 / 行高 144。
+       硬约束（1.8.2~1.8.4 三轮真机重启均发生在本页）：
+         1. list 祖先节点不挂 if；if 只挂在 list-item 上，行内条件用 show；
+         2. 渐变卡底/圆角/虚线/胶囊底全部烘焙 PNG，CSS 不写渐变/虚线/圆角；
+         3. 动画只挂在行内叶子节点，不给 list 祖先加 transform 动画；
+         4. 行内 DOM 结构对同一 type 完全一致，节点不增不减（双卡底常驻）；
+         5. 行高固定 144（不动画 list-item 高度），展开只动卡片宽度与叶子节点位移。 -->
+  <div class="page" style="width: 100%; height: 100%; background-color: {{bgPage}};">
+    <div class="wrap {{animCls}}" style="background-color: {{bgPage}};">
+      <!-- 1.8.20：顶栏并入 list 作为首个定高 list-item，整页（含标题/时间）一起上下滚动 -->
+      <list id="bList" class="body body-list {{isBand?'b-list':''}}" bounces="{{scrollBounces}}" onscroll="onListScroll">
+      <list-item class="header-item {{isBand?'b-hitem':''}}" type="header" if="{{showHeaderItem}}">
+        <div class="header {{isBand?'b-header':''}}" show="{{showHeader}}">
+          <text class="header-title {{isBand?'b-htitle':''}}" style="color: {{cMain}}">码号提醒</text>
+          <text class="header-clock {{isBand?'b-hclock':''}}" style="color: {{cMain}}">{{clock}}</text>
+        </div>
+      </list-item>
+      <list-item class="row {{isBand?'b-row':''}}" type="row" for="{{row in rows}}" tid="id">
+        <!-- 1.8.33 手环全屏层：品牌渐变铺满一屏 + 顶部居中时间 + 一屏只放一个码号，
+             下滑靠 list-item 整屏高（824 = 一屏）逐屏切换，左上角文字标题在 band 下隐藏。
+             点击区单独一层（b-fs-hit），胶囊列渲染在它之上，避免点胶囊时冒泡回卡片切换。 -->
+        <div class="b-fs" show="{{row.showFull}}">
+          <image class="b-fs-bg" src="{{row.fullSrc}}"></image>
+          <image class="b-fs-fade" src="{{topFadeSrc}}"></image>
+          <text class="b-fs-clock">{{clock}}</text>
+          <image class="b-fs-art" src="{{row.art}}"></image>
+          <text class="b-fs-goods {{row.goodsCls}}">{{row.line1}}</text>
+          <image class="b-fs-dash" src="{{dashSrc}}"></image>
+          <text class="{{row.fsCodeCls}}">{{row.code}}</text>
+          <text class="b-fs-sub {{row.subCls}}">{{row.line2}}</text>
+          <div class="b-fs-hit" onclick="onCardTap(row)"></div>
+          <div class="b-fs-acts" show="{{row.showActs}}">
+            <div class="b-fs-chip" onclick="onAction(row)">
+              <image class="b-fs-chipbg" src="{{chipActBSrc}}"></image>
+              <text class="b-fs-chipt">{{row.actionText}}</text>
+            </div>
+          </div>
+        </div>
+
+        <div class="card {{row.cardCls}}" onclick="onCardTap(row)" show="{{row.showCard}}">
+          <!-- 双卡底固定像素宽 + 透明度交叉淡入（参考包同款）：
+               容器宽度动画期间 PNG 不被拉伸，烘焙圆角始终完整 -->
+          <image class="card-bg {{row.cardBgCls}} {{row.bgCls}}" src="{{row.cardSrc}}"></image>
+          <image class="card-bg-sm {{row.cardBgSmCls}} {{row.bgSmCls}}" src="{{row.cardSmSrc}}"></image>
+          <image class="card-icon {{row.iconCls}}" src="{{row.art}}"></image>
+          <div class="card-text {{row.textCls}}">
+            <text class="{{row.codeCls}}">{{row.code}}</text>
+            <image class="card-dash {{row.dashCls}}" src="{{dashSrc}}"></image>
+            <text class="card-goods {{row.goodsCls}}">{{row.line1}}</text>
+            <text class="card-sub {{row.subCls}}">{{row.line2}}</text>
+          </div>
+        </div>
+
+        <!-- 卡片右侧胶囊列：默认隐藏（show=false），点卡片后淡入 -->
+        <div class="card-chip {{row.chipColCls}} {{row.chipCls}}" show="{{row.showChip}}">
+          <div class="chip" onclick="onAction(row)">
+            <image class="chip-bg" src="{{chipActSrc}}"></image>
+            <text class="chip-t">{{row.actionText}}</text>
+          </div>
+          <div class="chip" onclick="onDelete(row)">
+            <image class="chip-bg" src="{{chipDelSrc}}"></image>
+            <text class="chip-t">删除</text>
+          </div>
+        </div>
+      </list-item>
+
+      <!-- 空态行：list-item 级条件用 if；list 祖先节点上绝对不挂 if。 -->
+      <list-item class="empty {{isBand?'b-empty':''}}" type="empty" if="{{isEmpty}}">
+        <text class="empty-title {{isBand?'b-etitle':''}}" style="color: {{cMain}}">暂无码号提醒</text>
+        <text class="empty-sub {{isBand?'b-esub':''}}" style="color: {{cSub}}">取件码、取餐码或排队码会同步到这里</text>
+      </list-item>
+      <!-- 1.8.31：底部空白余量，让最后一张码号卡能滑到屏幕中部 -->
+      <list-item type="tail" class="tail-item {{isBand?'b-tail':''}}" if="{{showTailItem}}"></list-item>
+    </list>
+    </div>
+  </div>
+</template>
+
+<style>
+  .page {
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+  }
+  .wrap {
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  /* 顶栏：1.8.20 起作为 list 首个 item 随整页滚动；行高固定 72 */
+  .header-item {
+    width: 100%;
+    height: 72px;
+    flex-direction: column;
+  }
+  .header {
+    width: 100%;
+    height: 60px;
+    margin-top: 12px;
+    padding-left: 28px;
+    padding-right: 32px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .header-title {
+    font-size: 28px;
+    font-weight: bold;
+    lines: 1;
+  }
+  .header-clock {
+    font-size: 34px;
+    font-weight: bold;
+    lines: 1;
+  }
+
+  .body {
+    width: 100%;
+    flex-grow: 1;
+    flex-direction: column;
+  }
+  .body-list {
+    height: 100%;
+    padding-bottom: 24px;
+    background-color: transparent;
+  }
+
+  /* 行高固定 = 卡片 132 + 上下各 6（参考包真机验证值）；不动画 list-item 高度 */
+  .row {
+    position: relative;
+    width: 100%;
+    height: 144px;
+    flex-direction: column;
+  }
+
+  .tail-item { height: 200px; }
+  .empty {
+    width: 100%;
+    height: 220px;
+    padding-top: 70px;
+    flex-direction: column;
+    align-items: center;
+  }
+  .empty-title { font-size: 30px; }
+  .empty-sub {
+    margin-top: 14px;
+    font-size: 20px;
+  }
+
+  /* 卡片：收起 330 宽；展开收窄到 250，让出右侧胶囊位。圆角全部由烘焙底 PNG 提供 */
+  .card {
+    position: absolute;
+    left: 3px;
+    top: 6px;
+    width: 330px;
+    height: 132px;
+    overflow: hidden;
+    transition-property: width;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card--open { width: 254px; }
+
+  /* 双卡底：固定像素宽（不随容器拉伸），透明度交叉淡化切换。
+     object-fit:fill 显式声明：杜绝引擎默认 cover 把源图上下裁切导致圆角缺失 */
+  .card-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 330px;
+    height: 132px;
+    object-fit: fill;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-bg--hide { opacity: 0; }
+  .card-bg-sm {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 250px;
+    height: 132px;
+    object-fit: fill;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-bg-sm--show { opacity: 1; }
+
+  /* 写实插画（杯/箱）：收起态贴左 4px、112 见方；展开态缩到 84 并让位文字。
+     只位移 left 做过渡，尺寸直接换类名，避免多属性并行动画掉帧 */
+  .card-icon {
+    position: absolute;
+    left: 4px;
+    top: 10px;
+    width: 112px;
+    height: 112px;
+    object-fit: contain;
+    transition-property: left;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-icon--open {
+    left: 6px;
+    top: 18px;
+    width: 96px;
+    height: 96px;
+  }
+
+  /* 文字列：号码 → 虚线 → 商品名/品牌 → 门店；与插画间隙 4px */
+  .card-text {
+    position: absolute;
+    left: 120px;
+    top: 0px;
+    width: 200px;
+    height: 132px;
+    overflow: hidden;
+    flex-direction: column;
+    justify-content: center;
+    transition-property: left, width;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-text--open {
+    left: 106px;
+    width: 140px;
+  }
+
+  /* 号码字号按长度分桶，越长越小；展开态文字块更窄，另有一套更小的字号 */
+  .card-code {
+    color: #ffffff;
+    font-weight: bold;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .code-f1 { font-size: 40px; line-height: 46px; }
+  .code-f2 { font-size: 37px; line-height: 43px; }
+  .code-f3 { font-size: 33px; line-height: 39px; }
+  .code-f4 { font-size: 34px; line-height: 40px; }
+  .code-f5 { font-size: 28px; line-height: 34px; }
+  .code-o1 { font-size: 32px; line-height: 38px; }
+  .code-o2 { font-size: 30px; line-height: 36px; }
+  .code-o3 { font-size: 27px; line-height: 33px; }
+  .code-o4 { font-size: 26px; line-height: 32px; }
+  .code-o5 { font-size: 22px; line-height: 28px; }
+
+  .card-dash {
+    width: 200px;
+    height: 3px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+  }
+  .card-dash--open { width: 140px; }
+  .card-goods {
+    font-size: 24px;
+    line-height: 28px;
+    color: #ffffff;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .card-goods--hide {
+    height: 0px;
+    line-height: 0px;
+  }
+  .card-sub {
+    font-size: 20px;
+    line-height: 24px;
+    color: rgba(255, 255, 255, 0.82);
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+  .card-sub--hide {
+    height: 0px;
+    line-height: 0px;
+  }
+
+  /* 卡片右侧胶囊列：上=动作（绿），下=删除（红渐变），两枚平分卡片高度 132 */
+  .card-chip {
+    position: absolute;
+    left: 263px;
+    top: 6px;
+    width: 70px;
+    height: 132px;
+    opacity: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card-chip--in {
+    animation-name: chip-in;
+    animation-duration: 240ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-chip--hide {
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 160ms;
+    transition-timing-function: ease-in;
+  }
+  .chip {
+    position: relative;
+    width: 70px;
+    height: 62px;
+  }
+  .chip-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 70px;
+    height: 62px;
+    object-fit: fill;
+  }
+  .chip-t {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 70px;
+    height: 62px;
+    line-height: 62px;
+    font-size: 17px;
+    font-weight: bold;
+    color: #ffffff;
+    text-align: center;
+    lines: 1;
+  }
+
+  /* 进场动效：a/b 两个等效关键帧轮流挂，onShow 切类名重新触发一次上浮归位；
+     只做 18px 上浮，opacity 始终为 1，避免整页先消失再出现被感知为闪屏 */
+  .anim-a {
+    animation-name: enterA;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  .anim-b {
+    animation-name: enterB;
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+
+  @keyframes chip-in {
+    0% { opacity: 0; transform: translateX(10px); }
+    100% { opacity: 1; transform: translateX(0px); }
+  }
+  @keyframes enterA {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+  @keyframes enterB {
+    0% { transform: translateY(18px); opacity: 1; }
+    100% { transform: translateY(0px); opacity: 1; }
+  }
+
+  /* ===== 1.8.32 手环 10/11（跑道屏 212x520 / pageH 824 / 336 坐标系）=====
+     1.8.33 起码号页改为「一屏一个码号、品牌渐变铺满全屏」：
+     行高 = 一整屏 824，滑一下翻一屏；左上角文字标题隐藏，时间移到全屏层顶部居中。 */
+  .b-list {
+    padding-top: 0px;
+    padding-bottom: 0px;
+  }
+  /* 顶栏在 band 下高度归零（内容另由 showHeader 关闭）：渐变要从屏幕最顶端开始 */
+  .b-hitem {
+    height: 0px;
+  }
+  .b-header {
+    height: 0px;
+    margin-top: 0px;
+    padding-left: 0px;
+    padding-right: 0px;
+  }
+  .b-htitle {
+    font-size: 0px;
+  }
+  .b-hclock {
+    font-size: 0px;
+  }
+  .b-row {
+    flex-shrink: 0;
+    height: 824px;
+  }
+  .b-tail {
+    height: 0px;
+  }
+
+  .b-card {
+    left: 3px;
+    top: 6px;
+    width: 330px;
+    height: 324px;
+  }
+  .b-card--open { width: 254px; }
+  .b-cbg {
+    width: 330px;
+    height: 324px;
+  }
+  .b-cbgsm {
+    width: 250px;
+    height: 324px;
+  }
+
+  /* 插画：收起态 110 见方水平居中；展开态缩到 84 并在 254 宽卡内重新居中 */
+  .b-icon {
+    left: 110px;
+    top: 16px;
+    width: 110px;
+    height: 110px;
+  }
+  .b-icon--open {
+    left: 85px;
+    top: 18px;
+    width: 84px;
+    height: 84px;
+  }
+
+  /* 文字块改为整卡宽居中排布，纵向从插画下方起。
+     高度预算 194（126~320，卡底 324 留 4）：号码 48 + 虚线 8+3+8 +
+     商品 29*2 + 门店 24*2 + 间隙 4 = 177，居中后上下各留 8 左右。
+     商品名与门店都写满两行时才接近满高，单行/双行混排时整体居中不飘。 */
+  .b-text {
+    left: 0px;
+    top: 126px;
+    width: 330px;
+    height: 194px;
+    align-items: center;
+  }
+  .b-text--open {
+    left: 0px;
+    top: 112px;
+    width: 254px;
+    height: 208px;
+  }
+
+  /* 竖排后横向空间充足，号码字号整体上调一档；但上限受卡高约束（见上方高度预算） */
+  .b-code-f1 { font-size: 48px; line-height: 54px; }
+  .b-code-f2 { font-size: 44px; line-height: 50px; }
+  .b-code-f3 { font-size: 40px; line-height: 46px; }
+  .b-code-f4 { font-size: 34px; line-height: 40px; }
+  .b-code-f5 { font-size: 28px; line-height: 34px; }
+  .b-code-o1 { font-size: 38px; line-height: 44px; }
+  .b-code-o2 { font-size: 35px; line-height: 41px; }
+  .b-code-o3 { font-size: 32px; line-height: 38px; }
+  .b-code-o4 { font-size: 28px; line-height: 34px; }
+  .b-code-o5 { font-size: 24px; line-height: 30px; }
+
+  .b-dash {
+    width: 296px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+  }
+  .b-dash--open { width: 206px; }
+
+  /* 胶囊列：两枚 62 高胶囊在 324 高卡内纵向居中（(324-156)/2=84） */
+  .b-chipcol {
+    left: 263px;
+    top: 84px;
+    width: 70px;
+    height: 156px;
+  }
+
+  .b-empty {
+    flex-shrink: 0;
+    height: 824px;
+    padding-top: 330px;
+  }
+  .b-etitle { font-size: 32px; }
+  .b-esub {
+    width: 280px;
+    margin-top: 16px;
+    font-size: 21px;
+    line-height: 27px;
+    lines: 2;
+    text-align: center;
+  }
+
+  /* ===== 1.8.35 全屏单码号层（band 专用，手表档 showFull=false 不渲染）=====
+     几何（336x824 设计坐标，1 逻辑 = 0.631 物理）：
+       时间       top 30   高 58   字号 46 白色加粗居中（压在顶部压暗层上）
+       插画       top 104  214x250（源图 160x187，显示时是缩小采样，不会糊）
+       商品名     top 372  字号 36 / 行高 44 / 两行
+       虚线       top 470  264x3
+       码号       top 490  五档 116/106/96/84/66（6 位码实测占屏宽 ~73%）
+       地址       top 626  字号 30 / 行高 38 / 两行
+       胶囊       top 706  高 72，每个 132x72，间距 16
+     .b-fs 用 relative 让内容自己撑出 824 高度：list-item 靠 CSS 高度时会被
+     flex 压缩成半屏（1.8.34 两个码号各占半屏的根因）。 */
+  .b-fs {
+    position: relative;
+    width: 336px;
+    height: 824px;
+    overflow: hidden;
+  }
+  .b-fs-bg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 336px;
+    height: 824px;
+    object-fit: fill;
+  }
+  .b-fs-fade {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 336px;
+    height: 176px;
+    object-fit: fill;
+  }
+  .b-fs-clock {
+    position: absolute;
+    left: 0px;
+    top: 22px;
+    width: 336px;
+    height: 58px;
+    line-height: 58px;
+    font-size: 48px;
+    font-weight: bold;
+    color: #ffffff;
+    text-align: center;
+    lines: 1;
+  }
+  .b-fs-art {
+    position: absolute;
+    left: 61px;
+    top: 92px;
+    width: 214px;
+    height: 250px;
+    object-fit: contain;
+  }
+  /* 九档自适应字号：码号区固定 446~570（下方给地址 574 与底部胶囊 656 让位），
+     每档行高 = 字号 x1.15，top = 446 + (124 - 行高)/2，保证各档视觉重心都落在同一水平线。
+     JS 按字符宽度算出的字号落到不超过它的最大一档，长快递码/排队码不会被省略号截断。 */
+  .b-fs-code-f1 { position: absolute; left: 0px; top: 464px; width: 336px; text-align: center; font-size: 104px; line-height: 120px; }
+  .b-fs-code-f2 { position: absolute; left: 0px; top: 469px; width: 336px; text-align: center; font-size: 96px; line-height: 110px; }
+  .b-fs-code-f3 { position: absolute; left: 0px; top: 474px; width: 336px; text-align: center; font-size: 88px; line-height: 101px; }
+  .b-fs-code-f4 { position: absolute; left: 0px; top: 478px; width: 336px; text-align: center; font-size: 80px; line-height: 92px; }
+  .b-fs-code-f5 { position: absolute; left: 0px; top: 483px; width: 336px; text-align: center; font-size: 72px; line-height: 83px; }
+  .b-fs-code-f6 { position: absolute; left: 0px; top: 487px; width: 336px; text-align: center; font-size: 64px; line-height: 74px; }
+  .b-fs-code-f7 { position: absolute; left: 0px; top: 492px; width: 336px; text-align: center; font-size: 56px; line-height: 64px; }
+  .b-fs-code-f8 { position: absolute; left: 0px; top: 497px; width: 336px; text-align: center; font-size: 48px; line-height: 55px; }
+  .b-fs-code-f9 { position: absolute; left: 0px; top: 500px; width: 336px; text-align: center; font-size: 42px; line-height: 48px; }
+  .b-fs-dash {
+    position: absolute;
+    left: 36px;
+    top: 456px;
+    width: 264px;
+    height: 3px;
+    object-fit: fill;
+  }
+  .b-fs-goods {
+    position: absolute;
+    left: 13px;
+    top: 356px;
+    width: 310px;
+    font-size: 38px;
+    line-height: 46px;
+    lines: 2;
+    text-align: center;
+  }
+  .b-fs-sub {
+    position: absolute;
+    left: 13px;
+    top: 600px;
+    width: 310px;
+    font-size: 30px;
+    line-height: 36px;
+    lines: 2;
+    text-align: center;
+  }
+  /* 全屏点击区：盖满整屏，但绘制在胶囊列之下，点胶囊不会冒泡回卡片切换 */
+  .b-fs-hit {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 336px;
+    height: 824px;
+  }
+  .b-fs-acts {
+    position: absolute;
+    left: 0px;
+    top: 704px;
+    width: 336px;
+    height: 76px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+  }
+  .b-fs-chip {
+    position: relative;
+    width: 180px;
+    height: 76px;
+    margin-left: 0px;
+    margin-right: 0px;
+  }
+  .b-fs-chipbg {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 180px;
+    height: 76px;
+    object-fit: fill;
+  }
+  .b-fs-chipt {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 180px;
+    height: 76px;
+    line-height: 76px;
+    font-size: 28px;
+    font-weight: bold;
+    color: #ffffff;
+    text-align: center;
+    lines: 1;
+  }
+</style>
+
+<script>
+  import interconnect from '@system.interconnect'
+  import app from '@system.app'
+  import storage from '@system.storage'
+  import mem from '../../common/memUtil'
+  import profile from '../../common/profile'
+  import syncCfg from '../../common/syncCfg'
+
+  var KEY_LIST = 'memoryList'
+  var SUPPRESS_MS = 15000
+  var ANIM_MS = 220
+  // 渲染上限：list 只保留可视区，但数据异常膨胀时仍需封顶
+  var MAX_CARDS = 8
+  // 手环：卡底改用 9-patch 纵向拉伸版（mem_b1，330x324 / 250x324），竖排高卡圆角不变形
+  var BAND_CARD_DIR = '/common/mem_b1/'
+  // 1.8.33：全屏单码号层的品牌渐变底（去圆角、铺满整屏，168x412 等比拉伸）
+  var BAND_FULL_DIR = '/common/mem_b4/'
+
+  /** 号码字号桶：越长越小；展开态文字块更窄，用另一套更小的字号。
+   *  手环竖排版式另有 b-code-* 一套（字号整体大一档），靠 band 前缀切换。 */
+  function codeClsOf(code, short, band) {
+    var len = String(code || '').length
+    var bucket = len <= 4 ? 1 : (len <= 6 ? 2 : (len <= 8 ? 3 : (len <= 12 ? 4 : 5)))
+    return 'card-code ' + (band ? 'b-code-' : 'code-') + (short ? 'o' : 'f') + bucket
+  }
+
+  /** 全屏层码号自适应：按字符宽度估宽再反算字号。
+   *  真机实测每位数约 0.52em、大写约 0.72em、横线 0.40em、中文 1.02em；
+   *  可用宽 336 留 6% 安全边 -> 316。这样 "11-5-1178" 这类长快递码、
+   *  "A-3866" 这类排队码都不会被省略号截断，短码则顶到最大 104。
+   *  结果落到 9 档字号里不超过它的最大一档（list 行内禁止内联 style）。 */
+  function codeEmWidth(code) {
+    var s = String(code || '')
+    var w = 0
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i)
+      var c = s.charCodeAt(i)
+      if (c > 127) w += 1.02
+      else if (ch === '-' || ch === '.' || ch === '_' || ch === '~') w += 0.40
+      else if (ch === ' ') w += 0.32
+      else if (ch === ':' || ch === '/' || ch === '|' || ch === ',') w += 0.34
+      else if (c >= 97 && c <= 122) w += 0.56
+      else if (c >= 65 && c <= 90) w += 0.72
+      else w += 0.52
+    }
+    return w > 0 ? w : 0.52
+  }
+
+  /** 九档字号阶梯（与 .b-fs-code-f1..f9 一一对应，从大到小）。 */
+  var FS_LADDER = [104, 96, 88, 80, 72, 64, 56, 48, 42]
+
+  function fsCodeClsOf(code) {
+    var size = 316 / codeEmWidth(code)
+    var bucket = FS_LADDER.length
+    for (var i = 0; i < FS_LADDER.length; i++) {
+      if (size >= FS_LADDER[i]) {
+        bucket = i + 1
+        break
+      }
+    }
+    return 'card-code b-fs-code-f' + bucket
+  }
+
+  var THEME0 = (typeof global !== 'undefined' && global.__theme === 'dark') ? 'dark' : 'light'
+
+  export default {
+    data: {
+      ready: false,
+      animCls: 'anim-a',
+      isBand: profile.isBand,
+      bandSmall: profile.bandSmall,
+      pageH: profile.pageH,
+      // band：左上角「码号提醒」文字标题去掉，时间移到全屏层顶部居中
+      showHeader: profile.isBand !== true,
+      // 1.8.34：band 下顶栏/尾部余量 item 直接不创建（0 高度 list-item 会让原生列表布局出问题）
+      showHeaderItem: profile.isBand !== true,
+      showTailItem: profile.isBand !== true,
+      theme: THEME0,
+      bgPage: THEME0 === 'dark' ? '#000000' : '#ffffff',
+      cMain: THEME0 === 'dark' ? '#f2f4f8' : '#101828',
+      cSub: THEME0 === 'dark' ? '#8b94a6' : '#7b8699',
+      clock: '',
+      rows: [],
+      isEmpty: true,
+      openId: '',
+      closingId: '',
+      items: [],
+      scrollBounces: true,
+      dashSrc: '/common/mem_v57/dash_w.png',
+      chipActSrc: '/common/mem_v57/chip_act.png',
+      chipDelSrc: '/common/mem_v57/chip_del.png',
+      topFadeSrc: '/common/mem_b4/top_fade.png',
+      chipActBSrc: '/common/mem_b5/chip_act_l.png',
+      chipDelBSrc: '/common/mem_b4/chip_del_b.png',
+      appName: 'WatchTransit',
+      appVer: '1.8.52',
+      appVc: 78
+    },
+
+    onInit() {
+      var self = this
+      try {
+        var info = app.getInfo()
+        if (info) {
+          if (info.appName) self.appName = info.appName
+          if (info.versionName) self.appVer = String(info.versionName)
+          if (info.versionCode !== undefined && info.versionCode !== null) self.appVc = info.versionCode
+        }
+      } catch (e) {}
+
+      this.suppressed = {}
+      this.frameAt = 0
+      this._sig = ''
+      this.tickClock()
+
+      var ft = this.readThemeSync()
+      if (ft === 'dark' || ft === 'light') {
+        this.theme = ft
+        this.applyTheme()
+        this.ready = true
+      } else {
+        this.loadTheme()
+      }
+
+      this.connect = interconnect.instance()
+      this.bindConnect()
+      this.readStored()
+
+      // 兜底：存储回调迟迟不回时，500ms 后按当前主题强行显示，避免整页空白
+      setTimeout(function () {
+        if (!self.ready) {
+          self.applyTheme()
+          self.ready = true
+        }
+      }, 500)
+    },
+
+    onShow() {
+      try { global.__currentPage = 'pages/memory' } catch (e) {}
+      this.bindConnect()
+      var changed = this.syncTheme()
+      this.refreshTheme(changed)
+      this.readStored()
+      this.requestData()
+      this.startPoll()
+      this.startClock()
+      this.playEnter()
+    },
+
+    onHide() {
+      this.stopPoll()
+      this.stopClock()
+      if (this._snapTimer) {
+        clearTimeout(this._snapTimer)
+        this._snapTimer = null
+      }
+    },
+
+    onDestroy() {
+      this.stopPoll()
+      this.stopClock()
+      if (this._snapTimer) {
+        clearTimeout(this._snapTimer)
+        this._snapTimer = null
+      }
+      if (this.connect) {
+        this.connect.onmessage = null
+        this.connect.onopen = null
+        this.connect.onclose = null
+        this.connect.onerror = null
+      }
+    },
+
+    bindConnect() {
+      var self = this
+      if (!this.connect) this.connect = interconnect.instance()
+      this.connect.onmessage = function (res) {
+        self.handleMessage(res && res.data)
+      }
+      this.connect.onopen = function () {
+        self.requestData()
+      }
+      this.connect.onclose = function () {}
+      this.connect.onerror = function () {}
+    },
+
+    startPoll() {
+      var self = this
+      this.stopPoll()
+      // 码号列表以手机端推送为主，轮询只做兜底刷新；内容未变化时不重建行（防滚动回弹）
+      this.pollTimer = setInterval(function () {
+        self.requestData()
+      }, syncCfg.ms())
+    },
+
+    stopPoll() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer)
+        this.pollTimer = null
+      }
+    },
+
+    handleMessage(raw) {
+      if (!raw) return
+      var msg = null
+      try {
+        msg = typeof raw === 'string' ? JSON.parse(raw) : raw
+      } catch (e) { return }
+      if (!msg || !msg.type) return
+      this.frameAt = Date.now()
+      if (msg.type === 'sync_config') {
+        if (syncCfg.applyMsg(msg) && this.pollTimer) this.startPoll()
+        return
+      }
+      if (syncCfg.applyMsg(msg) && this.pollTimer) this.startPoll()
+
+      if (msg.type === 'memory_list') {
+        this.applyItems(mem.itemsOfFrame(msg))
+      } else if (msg.type === 'memory_info') {
+        var incoming = mem.itemsOfFrame(msg)
+        if (!incoming.length) return
+        var merged = this.items
+        for (var i = 0; i < incoming.length; i++) {
+          merged = mem.upsert(merged, incoming[i])
+        }
+        this.applyItems(merged)
+      } else if (msg.type === 'memory_clear') {
+        if (msg.code) {
+          this.applyItems(mem.removeByCode(this.items, msg.code, msg.scene))
+        } else {
+          this.applyItems([])
+        }
+      }
+    },
+
+    /** 应用一份列表：过滤刚被本地删除/关闭的指纹（等手机端确认前的竞态保护）。
+     *  内容签名与当前一致时不重建行，避免 list 数据引用刷新把滚动位置顶回顶部。 */
+    applyItems(items) {
+      var now = Date.now()
+      var list = []
+      var src = items || []
+      for (var i = 0; i < src.length; i++) {
+        var item = src[i]
+        if (!item || !String(item.code || '')) continue
+        var fp = mem.fingerprint(item)
+        var until = this.suppressed[fp]
+        if (until && until > now) continue
+        if (until) delete this.suppressed[fp]
+        // 记为已知：返回首页时不会被当成"新码号"
+        mem.markKnown(fp)
+        list.push(item)
+      }
+      var sig = list.map(function (x) { return mem.fingerprint(x) }).join(',')
+      var same = sig === this._sig && list.length === this.items.length
+      this.items = list
+      if (same) return
+      this._sig = sig
+      this.rebuild()
+      this.persist()
+    },
+
+    /**
+     * 整形为渲染行：类名全部在 JS 里算好，模板内不做三元/拼接（对齐参考包真机写法）。
+     */
+    rebuild() {
+      var cards = mem.buildCards(this.items)
+      if (cards.length > MAX_CARDS) cards = cards.slice(0, MAX_CARDS)
+      var band = profile.isBand === true
+      var rows = []
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i]
+        var open = this.openId === c.fp
+        var closing = this.closingId === c.fp
+        var short = open || closing
+        var cardSrc = c.cardSrc
+        var cardSmSrc = c.cardSmSrc
+        var fullSrc = ''
+        if (band) {
+          // 卡底换手环专用纵向拉伸素材（破缓存：目录名 mem_b1）
+          cardSrc = String(cardSrc || '').replace('/common/mem_v57/', BAND_CARD_DIR)
+          cardSmSrc = String(cardSmSrc || '').replace('/common/mem_v57/', BAND_CARD_DIR)
+          // 全屏层用去圆角的品牌渐变（mem_b2/full_*.png），由卡底路径换名得到
+          fullSrc = String(c.cardSrc || '').replace('/common/mem_v57/card_', BAND_FULL_DIR + 'full_')
+        }
+        rows.push({
+          id: c.fp,
+          fp: c.fp,
+          code: c.code,
+          line1: c.line1,
+          line2: c.line2,
+          actionText: c.actionText,
+          // 双卡底常驻 DOM：收起态大卡可见，展开态交叉淡入窄卡（圆角不被拉伸）
+          cardSrc: cardSrc,
+          cardSmSrc: cardSmSrc,
+          fullSrc: fullSrc,
+          cardBgCls: band ? 'b-cbg' : '',
+          cardBgSmCls: band ? 'b-cbgsm' : '',
+          bgCls: open ? 'card-bg--hide' : '',
+          bgSmCls: open ? 'card-bg-sm--show' : '',
+          sceneIcon: c.sceneIcon,
+          art: c.art,
+          codeCls: codeClsOf(c.code, short, band),
+          fsCodeCls: fsCodeClsOf(c.code),
+          goodsCls: c.line1 ? '' : 'card-goods--hide',
+          subCls: c.line2 ? '' : 'card-sub--hide',
+          dashCls: open ? (band ? 'b-dash--open' : 'card-dash--open') : (band ? 'b-dash' : ''),
+          // 显示切换：手表走卡片+右侧胶囊，手环走全屏层（点击全屏层再淡入底部胶囊）
+          showCard: !band,
+          showChip: !band && short,
+          showFull: band,
+          showActs: band && open,
+          chipColCls: band ? 'b-chipcol' : '',
+          chipCls: open ? 'card-chip--in' : 'card-chip--hide',
+          cardCls: band ? (open ? 'b-card b-card--open' : 'b-card') : (open ? 'card--open' : ''),
+          iconCls: band ? (open ? 'b-icon b-icon--open' : 'b-icon') : (open ? 'card-icon--open' : ''),
+          textCls: band ? (open ? 'b-text b-text--open' : 'b-text') : (open ? 'card-text--open' : '')
+        })
+      }
+      this.rows = rows
+      this.isEmpty = rows.length === 0
+    },
+
+    /** 手环一屏一码号：Vela 的 list 没有 scroll-snap，改成滑动停稳后吸附到最近的一屏。 */
+    onListScroll(e) {
+      if (profile.isBand !== true) return
+      var y = 0
+      if (e) {
+        if (e.scrollY !== undefined) y = e.scrollY
+        else if (e.scrollTop !== undefined) y = e.scrollTop
+      }
+      this._snapY = y
+      var self = this
+      if (this._snapTimer) clearTimeout(this._snapTimer)
+      this._snapTimer = setTimeout(function () {
+        self._snapTimer = null
+        self.snapPage()
+      }, 170)
+    },
+
+    snapPage() {
+      var rows = this.rows || []
+      var n = rows.length
+      if (!n) return
+      var h = this.pageH || 824
+      var y = this._snapY || 0
+      if (y < 0) y = 0
+      var idx = Math.round(y / h)
+      if (idx > n - 1) idx = n - 1
+      var d = y - idx * h
+      if (d > -8 && d < 8) return
+      try {
+        var el = this.$element('bList')
+        if (el && el.scrollTo) el.scrollTo({ index: idx })
+      } catch (err) {}
+    },
+
+    /** 点卡片：展开当前行（卡片收窄 + 右侧胶囊淡入）；已有展开行则先收起 */
+    onCardTap(row) {
+      if (!row || !row.fp) return
+      if (this.openId) {
+        this.closeRow()
+        return
+      }
+      this.closingId = ''
+      this.openId = row.fp
+      this.rebuild()
+    },
+
+    closeRow() {
+      if (!this.openId) return
+      var id = this.openId
+      this.openId = ''
+      this.closingId = id
+      this.rebuild()
+      var self = this
+      setTimeout(function () {
+        if (self.closingId === id) {
+          self.closingId = ''
+          self.rebuild()
+        }
+      }, ANIM_MS + 60)
+    },
+
+    persist() {
+      // 只有当前可见页才落盘：后台旧页面收到帧时不能覆盖其它页写入的新列表
+      if (!mem.isCurrentPage('pages/memory')) return
+      try {
+        storage.set({
+          key: KEY_LIST,
+          value: JSON.stringify(this.items),
+          success: function () {},
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    readStored() {
+      var self = this
+      var askedAt = Date.now()
+      storage.get({
+        key: KEY_LIST,
+        success: function (res) {
+          // 读取期间若已收到手机端新帧，以新帧为准（避免旧存储覆盖新数据）
+          if (self.frameAt > askedAt) return
+          var v = self.unwrap(res)
+          if (!v) {
+            self.applyItems([])
+            return
+          }
+          try {
+            var arr = JSON.parse(v)
+            if (arr && arr.length) {
+              self.applyItems(arr)
+            } else {
+              self.applyItems([])
+            }
+          } catch (e) {
+            self.applyItems([])
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    /** 删除：只在手表侧移除该卡片（手机端岛卡不受影响），并让手机端不再下发它 */
+    onDelete(row) {
+      if (!row || !row.fp) return
+      if (this.openId !== row.fp) return
+      var fp = row.fp
+      this.openId = ''
+      this.closingId = ''
+      this.suppressed[fp] = Date.now() + SUPPRESS_MS
+      this.applyItems(mem.removeByFp(this.items, fp))
+      this.sendMsg({ type: 'memory_hide', fp: fp })
+    },
+
+    /** 动作按钮：手表与手机同步关闭该码号（手机端撤掉对应岛卡） */
+    onAction(row) {
+      if (!row || !row.fp) return
+      if (this.openId !== row.fp) return
+      var fp = row.fp
+      var at = mem.indexOfFp(this.items, fp)
+      var item = at >= 0 ? this.items[at] : null
+      this.openId = ''
+      this.closingId = ''
+      this.suppressed[fp] = Date.now() + SUPPRESS_MS
+      this.applyItems(mem.removeByFp(this.items, fp))
+      this.sendMsg({
+        type: 'memory_action',
+        fp: fp,
+        code: item ? String(item.code || '') : '',
+        scene: item ? String(item.scene || '') : '',
+        label: item ? String(item.label || item.title || '') : '',
+        brandName: item ? String(item.brandName || '') : '',
+        subtitle: item ? String(item.subtitle || '') : '',
+        productNames: item && item.productNames ? item.productNames : []
+      })
+    },
+
+    sendMsg(payload) {
+      if (!this.connect) return
+      payload.app = this.appName
+      payload.v = this.appVer
+      payload.vc = this.appVc
+      try {
+        this.connect.send({
+          data: payload,
+          success: function () {},
+          fail: function () {}
+        })
+      } catch (e) {}
+    },
+
+    requestData() {
+      this.sendMsg({ type: 'get_trip_info' })
+    },
+
+    startClock() {
+      var self = this
+      this.stopClock()
+      this.tickClock()
+      this.clockTimer = setInterval(function () {
+        self.tickClock()
+      }, 20000)
+    },
+
+    stopClock() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+    },
+
+    tickClock() {
+      var d = new Date()
+      var h = d.getHours()
+      var m = d.getMinutes()
+      // 1.8.39：分钟没变不写数据，避免每秒整页重绘
+      var ctxt = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m
+      if (ctxt !== this.clock) {
+        this.clock = ctxt
+      }
+    },
+
+    unwrap(res) {
+      if (res === undefined || res === null) return ''
+      if (typeof res === 'object' && res.data !== undefined) return res.data
+      return res
+    },
+
+    readThemeSync() {
+      var t = ''
+      try { if (typeof global !== 'undefined' && global.__theme) t = global.__theme } catch (e) {}
+      if (t !== 'dark' && t !== 'light') {
+        try { t = (this.$app && this.$app.themeCache) ? this.$app.themeCache : '' } catch (e) {}
+      }
+      return t
+    },
+
+    syncTheme() {
+      var t = this.readThemeSync()
+      if (t !== 'dark' && t !== 'light') return false
+      if (t !== this.theme) {
+        this.theme = t
+        this.applyTheme()
+        this.ready = true
+        return true
+      }
+      this.ready = true
+      return false
+    },
+
+    // 进场动效：a/b 两个等效关键帧轮流挂，切类名重新触发一次上浮归位
+    playEnter() {
+      this.animCls = this.animCls === 'anim-a' ? 'anim-b' : 'anim-a'
+    },
+
+    refreshTheme(skip) {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          var t = v === 'dark' ? 'dark' : 'light'
+          if (!skip && t !== self.theme) {
+            self.theme = t
+            self.applyTheme()
+          }
+        },
+        fail: function () {}
+      })
+    },
+
+    loadTheme() {
+      var self = this
+      storage.get({
+        key: 'theme',
+        success: function (res) {
+          var v = self.unwrap(res)
+          self.theme = v === 'dark' ? 'dark' : 'light'
+          self.applyTheme()
+          self.ready = true
+        },
+        fail: function () {
+          self.theme = 'light'
+          self.applyTheme()
+          self.ready = true
+        }
+      })
+    },
+
+    applyTheme() {
+      var dark = this.theme === 'dark'
+      if (dark) {
+        this.bgPage = '#000000'
+        this.cMain = '#f2f4f8'
+        this.cSub = '#8b94a6'
+      } else {
+        this.bgPage = '#ffffff'
+        this.cMain = '#101828'
+        this.cSub = '#7b8699'
+      }
+      try { if (this.$app) this.$app.themeCache = this.theme } catch (e) {}
+      try { if (typeof global !== 'undefined') global.__theme = this.theme } catch (e) {}
+    }
+  }
+</script>

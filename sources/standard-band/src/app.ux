@@ -1,0 +1,47 @@
+<script>
+  import storage from '@system.storage'
+
+  /**
+   * 应用级配置，编译时 manifest 信息会注入本文件，请保留 manifest 注入标识
+   */
+  /**manifest**/
+  export default {
+    onCreate() {
+      console.info('[app] onCreate')
+      // 主题在应用启动时读一次并缓存在 app 实例上：
+      // 两个页面切来切去都从这里同步取值，不会先按浅色渲染再纠正，避免整屏闪白
+      var self = this
+      self.themeCache = ''
+      try {
+        storage.get({
+          key: 'theme',
+          success: function (res) {
+            var v = res
+            if (res && typeof res === 'object' && res.data !== undefined) {
+              v = res.data
+            }
+            self.themeCache = v === 'dark' ? 'dark' : 'light'
+            try {
+              if (typeof global !== 'undefined') {
+                global.__theme = self.themeCache
+              }
+            } catch (e) {}
+          },
+          fail: function () {
+            self.themeCache = 'light'
+            try {
+              if (typeof global !== 'undefined') {
+                global.__theme = self.themeCache
+              }
+            } catch (e) {}
+          }
+        })
+      } catch (e) {
+        self.themeCache = 'light'
+      }
+    },
+    onDestroy() {
+      console.info('[app] onDestroy')
+    }
+  }
+</script>
